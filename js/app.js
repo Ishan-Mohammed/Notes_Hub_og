@@ -21,6 +21,8 @@
     pickerResource: "notes",
     lastFocused: null,
     lenis: null,
+    lenisRaf: null,
+    lenisResizeObs: null,
     revealObserver: null
   };
 
@@ -94,7 +96,7 @@
     if (!sub) return false;
     const hasPdf = (arr) => Array.isArray(arr) && arr.some((item) => Boolean(item && String(item.pdf || "").trim()));
     const hasUrl = (arr) => Array.isArray(arr) && arr.some((item) => Boolean(item && String(item.url || "").trim()));
-    return hasPdf(sub.modules) || hasPdf(sub.pyq) || hasPdf(sub.model) || hasPdf(sub.series) || hasUrl(sub.videos);
+    return hasPdf(sub.modules) || hasPdf(sub.model) || hasPdf(sub.series) || hasUrl(sub.videos);
   }
   function getSubjects(deptId, sem) { return SUBJECTS.filter((s) => s.dept === deptId && Number(s.sem) === Number(sem)); }
   function getSubject(deptId, sem, subId) { return SUBJECTS.find((s) => s.dept === deptId && Number(s.sem) === Number(sem) && s.id === subId) || null; }
@@ -247,9 +249,8 @@
 
     function isActive(link) {
       if (link.key === "home") return h === "#/" || h === "" || h === "#";
-      if (link.key === "pyq") return h.endsWith("/pyq");
       if (link.key === "syllabus") return h.endsWith("/syllabus");
-      if (link.key === "semesters") return h.startsWith("#/dept/cse/sem/") && !h.endsWith("/pyq") && !h.endsWith("/syllabus");
+      if (link.key === "semesters") return h.startsWith("#/dept/cse/sem/") && !h.endsWith("/syllabus");
       if (link.key === "departments") return h === "#/departments" || (h.startsWith("#/dept/") && !h.startsWith("#/dept/cse/sem/"));
       return h === link.href;
     }
@@ -306,11 +307,12 @@
     const btn = document.getElementById("mobile-menu-btn");
     const menu = document.getElementById("mobile-menu");
     if (!btn || !menu) return;
-    const close = () => { btn.setAttribute("aria-expanded", "false"); menu.hidden = true; };
+    const close = () => { btn.setAttribute("aria-expanded", "false"); menu.hidden = true; syncLenisLock(); };
     btn.addEventListener("click", () => {
       const open = btn.getAttribute("aria-expanded") === "true";
       btn.setAttribute("aria-expanded", String(!open));
       menu.hidden = open;
+      syncLenisLock();
     });
     menu.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
     window.addEventListener("hashchange", close);
@@ -479,7 +481,12 @@
             <div>
               <span class="community-eyebrow branch-eyebrow">01 · DEPARTMENTS</span>
               <h2 class="branch-heading">Pick your <span class="stamp-highlight branch-highlight">branch</span></h2>
-              <p class="section-subtitle">${DEPARTMENTS.length} departments, eight semesters each. Jump straight to the subjects you need.</p>
+              <p class="desc-accent-bar"><strong class="desc-lead">Six departments, eight semesters each.</strong> Jump straight to the subjects you need.</p>
+              <div class="desc-pills" aria-label="Catalog summary">
+                <span class="desc-pill"><span class="desc-pill-dot" aria-hidden="true"></span>${DEPARTMENTS.length} Branches</span>
+                <span class="desc-pill">${DEPARTMENTS.length * 8} Semesters</span>
+                <span class="desc-pill">${SUBJECTS.length} Subjects</span>
+              </div>
             </div>
             <a href="#/departments" class="btn btn-sm">Explore all →</a>
           </div>
@@ -521,7 +528,7 @@
                   </div>
 
                   <div class="branch-bento-foot">
-                    <span class="branch-bento-meta">${subs.length} sample subject${subs.length === 1 ? "" : "s"} · 8 sems</span>
+                    <span class="branch-bento-meta">${subs.length} subject${subs.length === 1 ? "" : "s"} · 8 sems</span>
                     <a href="#/dept/${esc(d.id)}" class="branch-bento-open">Open department <span class="branch-bento-arrow" aria-hidden="true">→</span></a>
                   </div>
                 </div>
@@ -536,8 +543,9 @@
         <div class="container">
           <div class="section-header">
             <div>
-              <h2 class="section-title">Resources inside every subject</h2>
-              <p class="section-subtitle">${SUBJECTS.length} sample subjects — click any card to jump directly to it.</p>
+              <span class="section-eyebrow">02 · RESOURCES</span>
+              <h2 class="section-heading">Resources inside every <span class="stamp-highlight">subject</span></h2>
+              <p class="desc-token-line">Pick from <span class="desc-token">${RESOURCES_META.length} resource hubs</span> across <span class="desc-token">${SUBJECTS.length} subjects</span> and <span class="desc-token">${DEPARTMENTS.length} branches</span> — launch straight into any topic below.</p>
             </div>
             ${hasContactEmail() ? `<a href="mailto:${encodeURIComponent(SITE.contactEmail)}?subject=${encodeURIComponent("Sharing Notes for Noteshub")}" class="btn btn-sm">Share yours</a>` : ""}
           </div>
@@ -561,11 +569,14 @@
         <div class="container">
           <div class="community-grid">
             <div class="community-copy">
-              <span class="community-eyebrow">COMMUNITY</span>
-              <h2 class="community-title">
+              <span class="section-eyebrow">03 · COMMUNITY</span>
+              <h2 class="section-heading">
                 Every share earns a <span class="stamp-highlight">stamp</span>
               </h2>
-              <p class="community-desc">Got clean handwritten notes, solved PYQs, or a sharp revision sheet? Send it in and leave your mark for the next batch.</p>
+              <p class="desc-callout">
+                <span class="desc-callout-lead">Got clean handwritten notes, solved PYQs, or a sharp revision sheet?</span>
+                <span class="desc-callout-sub">Send it in and leave your mark for the next batch.</span>
+              </p>
 
               <div class="community-actions">
                 <a href="#/departments" class="hero-cta-btn hero-cta-primary">
@@ -739,17 +750,53 @@
     }).join("")}</nav>`;
   }
 
+  function subjectSummary(s) {
+    if (s.description) return s.description;
+    const parts = [];
+    if (s.modules?.length) parts.push(`${s.modules.length} module${s.modules.length === 1 ? "" : "s"}`);
+    if (s.experiments?.length) parts.push(`${s.experiments.length} lab item${s.experiments.length === 1 ? "" : "s"}`);
+    if (s.credits != null && s.credits !== "") parts.push(`${s.credits} credit${Number(s.credits) === 1 ? "" : "s"}`);
+    return parts.join(" · ") || "KTU 2024 syllabus";
+  }
+
+  function countLabel(arr) {
+    if (!arr.length) return "0 subjects";
+    const allSample = arr.every((s) => s.isSample);
+    return `${arr.length} ${allSample ? "sample " : ""}subject${arr.length === 1 ? "" : "s"}`;
+  }
+
+  function buildBannerHead(eyebrow, lead, highlight, desc, variant, pills) {
+    const descClass = variant === "token" ? "desc-token-line" : (variant === "callout" ? "desc-callout" : "desc-accent-bar");
+    const pillRow = (pills && pills.length)
+      ? `<div class="desc-pills">${pills.map((p, i) => `<span class="desc-pill">${i === 0 ? `<span class="desc-pill-dot" aria-hidden="true"></span>` : ""}${p}</span>`).join("")}</div>`
+      : "";
+    return `<div class="banner-head-stack">
+      ${eyebrow ? `<span class="section-eyebrow">${esc(eyebrow)}</span>` : ""}
+      <h1 class="page-banner-title">${lead ? `${esc(lead)} ` : ""}<span class="stamp-highlight stamp-highlight--sm">${esc(highlight)}</span></h1>
+      ${desc ? `<p class="${descClass} page-banner-desc-v">${desc}</p>` : ""}
+      ${pillRow}
+    </div>`;
+  }
+
+  function splitTitleHighlight(text) {
+    const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return { lead: "", highlight: words[0] || "" };
+    const highlight = words.pop();
+    return { lead: words.join(" "), highlight };
+  }
+
   function renderDepartmentsPage(app) {
+    const allSample = SUBJECTS.every((s) => s.isSample);
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Departments" }])}
-      <div class="page-banner"><div><span class="badge">${SUBJECTS.length} sample subjects</span><h1 class="page-banner-title" style="margin-top: 10px;">Departments</h1><p class="page-banner-desc">Choose a branch to open Semesters 1–8.</p></div>${sampleBadge(true)}</div>
+      <div class="page-banner">${buildBannerHead("ALL BRANCHES", "Explore all", "departments", `Choose any branch to open <span class="desc-token">Semesters 1–8</span> and jump into real syllabus topics, labs, and study packs.`, "token", [`${DEPARTMENTS.length} Branches`, `${DEPARTMENTS.length * 8} Semesters`, `${SUBJECTS.length} Subjects`])}${sampleBadge(allSample)}</div>
       <div class="grid-3">${DEPARTMENTS.map((d) => {
-        const count = SUBJECTS.filter((s) => s.dept === d.id).length;
+        const dSubs = SUBJECTS.filter((s) => s.dept === d.id);
         return `<a href="#/dept/${esc(d.id)}" class="card card-interactive">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;"><div class="card-icon">${icon(d.icon, 22)}</div><span class="badge">${esc(d.short)}</span></div>
           <h2 style="font-size: 1.15rem; font-weight: 700;">${esc(d.name)}</h2>
           <p class="card-muted" style="margin-top: 8px; font-size: 0.86rem; flex: 1;">${esc(d.description)}</p>
-          <div style="margin-top: 14px; font-size: 0.82rem; font-weight: 600;">${count} sample subject${count === 1 ? "" : "s"} →</div>
+          <div style="margin-top: 14px; font-size: 0.82rem; font-weight: 600;">${countLabel(dSubs)} →</div>
         </a>`;
       }).join("")}</div>
     </div></section>`;
@@ -758,15 +805,18 @@
   function renderDepartmentPage(app, deptId) {
     const dept = getDept(deptId);
     if (!dept) return renderNotFound(app, `Department "${deptId}" not found.`);
+    const parts = splitTitleHighlight(dept.name);
+    const deptSubs = SUBJECTS.filter((s) => s.dept === dept.id);
+    const activeSemCount = new Set(deptSubs.map((s) => Number(s.sem))).size;
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Departments", href: "#/departments" }, { label: dept.short }])}
-      <div class="page-banner"><div><span class="badge">${esc(dept.short)} · Semesters 1–8</span><h1 class="page-banner-title" style="margin-top: 10px;">${esc(dept.name)}</h1><p class="page-banner-desc">${esc(dept.description)}</p></div><div class="card-icon" style="width: 54px; height: 54px;">${icon(dept.icon, 26)}</div></div>
+      <div class="page-banner">${buildBannerHead(`${dept.short} · SEMESTERS 1–8`, parts.lead, parts.highlight, `<strong class="desc-lead">${esc(dept.description)}</strong>`, "bar", [`${deptSubs.length} Subject${deptSubs.length === 1 ? "" : "s"}`, `${activeSemCount} Active Semester${activeSemCount === 1 ? "" : "s"}`, "8 Total"])}<div class="card-icon" style="width: 54px; height: 54px;">${icon(dept.icon, 26)}</div></div>
       <div class="grid-4">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
-        const c = getSubjects(dept.id, n).length;
+        const semSubs = getSubjects(dept.id, n);
         return `<a href="#/dept/${esc(dept.id)}/sem/${n}" class="card card-interactive">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;"><div class="card-icon">${icon("layers", 20)}</div><span class="badge">S${n}</span></div>
           <h2 style="font-size: 1.25rem; font-weight: 700;">Semester ${n}</h2>
-          <p class="card-muted" style="margin-top: 6px; font-size: 0.86rem;">${c} sample subject${c === 1 ? "" : "s"}</p>
+          <p class="card-muted" style="margin-top: 6px; font-size: 0.86rem;">${countLabel(semSubs)}</p>
         </a>`;
       }).join("")}</div>
     </div></section>`;
@@ -777,27 +827,59 @@
     const sem = Number(semRaw);
     if (!dept || !Number.isInteger(sem) || sem < 1 || sem > 8) return renderNotFound(app, "Invalid semester route.");
     const all = getSubjects(dept.id, sem);
+    const allSample = all.length > 0 && all.every((s) => s.isSample);
+    const types = [...new Set(all.map((s) => s.type).filter(Boolean))];
+    let activeType = "all";
+
     const draw = (q) => {
       const term = (q || "").trim().toLowerCase();
-      const kept = all.filter((s) => !term || s.name.toLowerCase().includes(term) || (s.code || "").toLowerCase().includes(term));
+      const kept = all.filter((s) => {
+        if (activeType !== "all" && s.type !== activeType) return false;
+        return !term || s.name.toLowerCase().includes(term) || (s.code || "").toLowerCase().includes(term) || (s.type || "").toLowerCase().includes(term);
+      });
       if (!kept.length) return `<div class="empty-state" style="grid-column: 1 / -1;"><h2 class="empty-state-title">${all.length ? "No matching subjects" : `No subjects in ${esc(dept.short)} S${sem} yet`}</h2><p class="empty-state-text">Add subjects inside <code>js/data.js</code>.</p></div>`;
-      return kept.map((s) => `<a href="#/dept/${esc(dept.id)}/sem/${sem}/${esc(s.id)}" class="card card-interactive">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px;"><div class="card-icon">${icon("book-open", 20)}</div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${subjectHasContent(s) ? "" : `<span class="badge">Coming soon</span>`}<span class="badge">${esc(s.code)}</span></div></div>
-        <h2 style="font-size: 1.15rem; font-weight: 700;">${esc(s.name)}</h2>
-        <p class="card-muted" style="margin-top: 8px; font-size: 0.86rem; flex: 1;">${esc(s.description)}</p>
-        <div style="margin-top: 14px; font-size: 0.82rem; font-weight: 600;">${RESOURCES_META.length} resources →</div>
-      </a>`).join("");
+      return kept.map((s) => {
+        const isLab = (s.type || "").toLowerCase() === "lab" || (s.experiments?.length && !s.modules?.length);
+        return `<a href="#/dept/${esc(dept.id)}/sem/${sem}/${esc(s.id)}" class="card card-interactive">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 14px;">
+            <div class="card-icon">${icon(isLab ? "clipboard" : "book-open", 20)}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+              ${subjectHasContent(s) ? "" : `<span class="badge">Coming soon</span>`}
+              <span class="badge">${esc(s.code)}</span>
+            </div>
+          </div>
+          <h2 style="font-size: 1.12rem; font-weight: 700; line-height: 1.28;">${esc(s.name)}</h2>
+          <p class="card-muted" style="margin-top: 8px; font-size: 0.84rem; flex: 1;">${esc(subjectSummary(s))}</p>
+          <div style="margin-top: 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size: 0.82rem; font-weight: 600;">
+            <span>${s.type ? esc(s.type) : `${RESOURCES_META.length} resources`}</span>
+            <span>Open →</span>
+          </div>
+        </a>`;
+      }).join("");
     };
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: dept.short, href: `#/dept/${dept.id}` }, { label: `Semester ${sem}` }])}
-      <div class="page-banner"><div><span class="badge">${esc(dept.short)} · S${sem}</span><h1 class="page-banner-title" style="margin-top: 10px;">${esc(dept.short)} Semester ${sem}</h1></div>${sampleBadge(true)}</div>
+      <div class="page-banner">${buildBannerHead(`${dept.short} · S${sem} · ${all.length} SUBJECT${all.length === 1 ? "" : "S"}`, `${dept.short} Semester`, String(sem), `Browse <span class="desc-token">${esc(dept.name)}</span> courses for Semester ${sem} — open any card for syllabus, labs, and resources.`, "token", types.length ? types.map((t) => `${all.filter((s) => s.type === t).length} ${esc(t)}`) : [])}${sampleBadge(allSample)}</div>
       <div class="filter-bar">
         <div class="search-inline-wrap">${icon("search", 16)}<input id="sem-search" type="search" class="input-control" placeholder="Filter subjects in S${sem}..."></div>
         <div style="display: flex; flex-wrap: wrap; gap: 6px;">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<a href="#/dept/${esc(dept.id)}/sem/${n}" class="chip${n === sem ? " is-active" : ""}" style="min-width: 44px; height: 38px;">S${n}</a>`).join("")}</div>
       </div>
+      ${types.length > 1 ? `<div class="filter-bar type-filter-bar" role="group" aria-label="Filter by course type" style="margin-top: -8px;">
+        <button type="button" class="chip is-active" style="height:34px;font-size:0.78rem;" data-type-filter="all">All (${all.length})</button>
+        ${types.map((t) => `<button type="button" class="chip" style="height:34px;font-size:0.78rem;" data-type-filter="${esc(t)}">${esc(t)}</button>`).join("")}
+      </div>` : ""}
       <div class="grid-3" id="sem-grid">${draw("")}</div>
     </div></section>`;
-    document.getElementById("sem-search")?.addEventListener("input", (e) => { document.getElementById("sem-grid").innerHTML = draw(e.target.value); });
+    const searchEl = document.getElementById("sem-search");
+    const gridEl = document.getElementById("sem-grid");
+    searchEl?.addEventListener("input", (e) => { gridEl.innerHTML = draw(e.target.value); });
+    app.querySelectorAll("[data-type-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeType = btn.getAttribute("data-type-filter") || "all";
+        app.querySelectorAll("[data-type-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        gridEl.innerHTML = draw(searchEl?.value || "");
+      });
+    });
   }
 
   function renderSubjectDashboard(app, deptId, semRaw, subjectId) {
@@ -807,17 +889,33 @@
     if (!dept || !sub) return renderNotFound(app, `Subject "${subjectId}" not found.`);
     recordLastViewed(sub);
     const base = `#/dept/${dept.id}/sem/${sem}/${sub.id}`;
+    const isLab = (sub.experiments?.length || 0) > 0 && !(sub.modules?.length || 0);
+    const metaBits = [sub.code, `${dept.short} S${sem}`];
+    if (sub.credits != null && sub.credits !== "") metaBits.push(`${sub.credits} credit${Number(sub.credits) === 1 ? "" : "s"}`);
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: dept.short, href: `#/dept/${dept.id}` }, { label: `S${sem}`, href: `#/dept/${dept.id}/sem/${sem}` }, { label: sub.shortName || sub.name }])}
       <div class="page-banner">
-        <div><span class="badge">${esc(sub.code)} · ${esc(dept.short)} S${sem}</span><h1 class="page-banner-title" style="margin-top: 10px;">${esc(sub.name)}</h1><p class="page-banner-desc">${esc(sub.description)}</p></div>
+        <div class="banner-head-stack">
+          <span class="section-eyebrow">${esc(metaBits.join(" · "))}${sub.type ? ` · ${esc(sub.type)}` : ""}</span>
+          <h1 class="page-banner-title">${(() => { const p = splitTitleHighlight(sub.name); return `${p.lead ? `${esc(p.lead)} ` : ""}<span class="stamp-highlight stamp-highlight--sm">${esc(p.highlight)}</span>`; })()}</h1>
+          <p class="desc-accent-bar page-banner-desc-v"><strong class="desc-lead">${esc(subjectSummary(sub))}</strong> — pick any tab below to jump straight in.</p>
+          <div class="desc-pills">
+            <span class="desc-pill"><span class="desc-pill-dot" aria-hidden="true"></span>${esc(sub.code)}</span>
+            ${sub.modules?.length ? `<span class="desc-pill">${sub.modules.length} Modules</span>` : ""}
+            ${sub.experiments?.length ? `<span class="desc-pill">${sub.experiments.length} Lab Items</span>` : ""}
+            ${sub.credits != null && sub.credits !== "" ? `<span class="desc-pill">${esc(sub.credits)} Credits</span>` : ""}
+          </div>
+        </div>
         ${sampleBadge(sub.isSample)}
       </div>
-      <div class="grid-4">${RESOURCES_META.map((r) => `<a href="${base}/${esc(r.slug)}" class="card card-interactive">
-        <div class="card-icon" style="width: 48px; height: 48px; margin-bottom: 14px;">${icon(r.icon, 24)}</div>
-        <h2 style="font-size: 1.05rem; font-weight: 700;">${esc(r.title)}</h2>
-        <p class="card-muted" style="margin-top: 8px; font-size: 0.84rem; flex: 1;">${esc(r.description)}</p>
-      </a>`).join("")}</div>
+      <div class="grid-4">${RESOURCES_META.map((r) => {
+        const desc = (r.slug === "syllabus" && isLab) ? "Full list of lab experiments and practical tasks." : r.description;
+        return `<a href="${base}/${esc(r.slug)}" class="card card-interactive">
+          <div class="card-icon" style="width: 48px; height: 48px; margin-bottom: 14px;">${icon(r.icon, 24)}</div>
+          <h2 style="font-size: 1.05rem; font-weight: 700;">${esc(r.title)}</h2>
+          <p class="card-muted" style="margin-top: 8px; font-size: 0.84rem; flex: 1;">${esc(desc)}</p>
+        </a>`;
+      }).join("")}</div>
     </div></section>`;
   }
 
@@ -828,60 +926,92 @@
     const meta = RESOURCES_META.find((r) => r.slug === slug);
     if (!dept || !sub || !meta) return renderNotFound(app, `Resource "${slug}" not found.`);
     const base = `#/dept/${dept.id}/sem/${sem}/${sub.id}`;
+    const emptyCard = (title, text, actionHtml) => `<div class="empty-state" style="padding: 40px 24px;">
+      <span class="badge" style="margin-bottom: 10px;">Coming soon</span>
+      <h2 class="empty-state-title">${esc(title)}</h2>
+      <p class="empty-state-text" style="${actionHtml ? "" : "margin-bottom: 0;"}">${esc(text)}</p>
+      ${actionHtml || ""}
+    </div>`;
     let body = "";
 
     if (slug === "notes") {
-      body = `<div style="display: grid; gap: 16px;">${(sub.modules || []).map((m) => {
-        const pdf = resolvePdfUrl(m.pdf);
-        const expected = `${SITE.pdfBase}/${sub.dept}/sem${sub.sem}/${sub.id}/module${m.no}.pdf`;
-        return `<article class="card">
-          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;">
-            <div><span class="badge">Module ${m.no}</span> ${sampleBadge(m.isSample)}<h2 style="margin-top: 10px; font-size: 1.2rem; font-weight: 700;">${esc(m.title)}</h2><p class="card-muted" style="margin-top: 4px; font-size: 0.88rem;">${esc(m.description)}</p></div>
-            <div style="display: flex; flex-wrap: wrap; gap: 8px;">${pdf ? `<button type="button" class="btn btn-sm btn-primary" data-preview-pdf="${esc(pdf)}" data-preview-title="${esc(sub.name + " · Module " + m.no)}" data-preview-sub="${esc(m.title)}">Preview</button><button type="button" class="btn btn-sm" data-preview-pdf="${esc(pdf)}" data-preview-title="${esc(sub.name + " · Module " + m.no)}" data-preview-sub="${esc(m.title)}" data-preview-fs="1">Full Screen</button><a href="${esc(pdf)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">${icon("external", 14)} New Tab</a><a href="${esc(pdf)}" download class="btn btn-sm">${icon("download", 14)} Download</a>` : `<button type="button" class="btn btn-sm is-disabled" disabled>Coming soon</button>`}</div>
-          </div>
-          ${pdf ? `<div class="pdf-inline-box"><iframe class="pdf-inline-frame" src="${esc(pdf)}" title="Module ${m.no} PDF" loading="lazy"></iframe></div>` : `<div class="coming-soon-box"><div><strong>Module ${m.no} PDF — Coming soon</strong><div class="coming-soon-path">${esc(expected)}</div></div><span class="badge">Coming soon</span></div>`}
-        </article>`;
-      }).join("")}</div>`;
+      if (sub.modules?.length) {
+        body = `<div style="display: grid; gap: 16px;">${sub.modules.map((m) => {
+          const pdf = resolvePdfUrl(m.pdf);
+          const expected = `${SITE.pdfBase}/${sub.dept}/sem${sub.sem}/${sub.id}/module${m.no}.pdf`;
+          return `<article class="card">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;">
+              <div><span class="badge">Module ${m.no}</span> ${sampleBadge(m.isSample)}<h2 style="margin-top: 10px; font-size: 1.2rem; font-weight: 700;">${esc(m.title)}</h2>${m.description ? `<p class="card-muted" style="margin-top: 4px; font-size: 0.88rem;">${esc(m.description)}</p>` : ""}</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px;">${pdf ? `<button type="button" class="btn btn-sm btn-primary" data-preview-pdf="${esc(pdf)}" data-preview-title="${esc(sub.name + " · Module " + m.no)}" data-preview-sub="${esc(m.title)}">Preview</button><button type="button" class="btn btn-sm" data-preview-pdf="${esc(pdf)}" data-preview-title="${esc(sub.name + " · Module " + m.no)}" data-preview-sub="${esc(m.title)}" data-preview-fs="1">Full Screen</button><a href="${esc(pdf)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">${icon("external", 14)} New Tab</a><a href="${esc(pdf)}" download class="btn btn-sm">${icon("download", 14)} Download</a>` : `<button type="button" class="btn btn-sm is-disabled" disabled>Coming soon</button>`}</div>
+            </div>
+            ${pdf ? `<div class="pdf-inline-box"><iframe class="pdf-inline-frame" src="${esc(pdf)}" title="Module ${m.no} PDF" loading="lazy"></iframe></div>` : `<div class="coming-soon-box"><div><strong>Module ${m.no} PDF — Coming soon</strong><div class="coming-soon-path">${esc(expected)}</div></div><span class="badge">Coming soon</span></div>`}
+          </article>`;
+        }).join("")}</div>`;
+      } else if (sub.experiments?.length) {
+        body = emptyCard("Lab course — view experiments in Syllabus", "This is a practical laboratory course with experiments listed in the Syllabus tab.", `<a href="${base}/syllabus" class="btn btn-sm btn-primary">Open Lab Experiments →</a>`);
+      } else {
+        body = emptyCard("Module notes coming soon", "No PDF notes have been uploaded for this subject yet.");
+      }
     } else if (slug === "syllabus") {
-      body = `<div class="filter-bar"><button type="button" class="btn btn-sm" id="acc-expand">Expand All</button><button type="button" class="btn btn-sm" id="acc-collapse">Collapse All</button></div>
-      <div class="accordion-list">${(sub.modules || []).map((m, i) => `<div class="accordion-item${i === 0 ? " is-open" : ""}">
-        <button type="button" class="accordion-trigger" aria-expanded="${i === 0}" aria-controls="sp-${i}"><span><span class="badge" style="margin-right: 10px;">Module ${m.no}</span>${esc(m.title)}</span><span class="accordion-chevron">${icon("chevron-down", 18)}</span></button>
-        <div class="accordion-panel" id="sp-${i}"${i === 0 ? "" : " hidden"}><ul class="topic-list">${(m.topics || []).map((t) => `<li><span class="topic-bullet"></span><span>${esc(t)}</span></li>`).join("")}</ul></div>
-      </div>`).join("")}</div>`;
-    } else if (["pyq", "model", "series"].includes(slug)) {
-      body = `<div class="grid-3">${(sub[slug] || []).map((p, i) => {
+      if (sub.modules?.length) {
+        body = `<div class="filter-bar"><button type="button" class="btn btn-sm" id="acc-expand">Expand All</button><button type="button" class="btn btn-sm" id="acc-collapse">Collapse All</button></div>
+        <div class="accordion-list">${sub.modules.map((m, i) => `<div class="accordion-item${i === 0 ? " is-open" : ""}">
+          <button type="button" class="accordion-trigger" aria-expanded="${i === 0}" aria-controls="sp-${i}">
+            <span><span class="badge" style="margin-right: 10px;">Module ${m.no}</span>${esc(m.title)}${m.description ? `<span class="card-muted" style="margin-left: 10px; font-weight: 400; font-size: 0.8rem;">${esc(m.description)}</span>` : ""}</span>
+            <span class="accordion-chevron">${icon("chevron-down", 18)}</span>
+          </button>
+          <div class="accordion-panel" id="sp-${i}"${i === 0 ? "" : " hidden"}><ul class="topic-list">${(m.topics || []).map((t) => `<li><span class="topic-bullet"></span><span>${esc(t)}</span></li>`).join("")}</ul></div>
+        </div>`).join("")}</div>`;
+      } else if (sub.experiments?.length) {
+        const isSectionHead = (line) => /^(part\s+[a-z0-9]|warm up|wireshark based|socket programming|cisco|microwave experiments|optical experiments|antenna experiments)/i.test(line.trim());
+        body = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;"><h2 style="font-size:1.18rem;font-weight:700;">Lab Experiments &amp; Practical List</h2><span class="badge">${sub.experiments.length} items</span></div>
+        <ul class="exp-list">${sub.experiments.map((ex) => isSectionHead(ex)
+          ? `<li class="exp-heading">${esc(ex)}</li>`
+          : `<li class="exp-item"><span class="topic-bullet"></span><span>${esc(ex)}</span></li>`).join("")}</ul></div>`;
+      } else {
+        body = emptyCard("Syllabus coming soon", "Module topics haven't been added for this subject yet.");
+      }
+    } else if (["model", "series"].includes(slug)) {
+      const list = sub[slug] || [];
+      body = list.length ? `<div class="grid-3">${list.map((p, i) => {
         const pdf = resolvePdfUrl(p.pdf);
         const expected = `${SITE.pdfBase}/${sub.dept}/sem${sub.sem}/${sub.id}/${slug === "series" ? `series${i + 1}` : `${slug}-${p.year || i + 1}`}.pdf`;
         return `<article class="card" style="display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
           <div><div style="display: flex; justify-content: space-between; gap: 8px;"><span class="badge">${esc(p.year || p.label || slug.toUpperCase())}</span>${sampleBadge(p.isSample)}</div><h2 style="margin-top: 12px; font-size: 1.12rem; font-weight: 700;">${esc(p.title)}</h2><p class="card-muted" style="margin-top: 4px; font-size: 0.84rem;">${esc(p.university)}</p></div>
           ${pdf ? `<div style="display: flex; gap: 8px; flex-wrap: wrap;"><button type="button" class="btn btn-sm btn-primary" data-preview-pdf="${esc(pdf)}" data-preview-title="${esc(sub.name + " · " + p.title)}" data-preview-sub="${esc(p.university)}">Preview</button><a href="${esc(pdf)}" download class="btn btn-sm">${icon("download", 14)} Download</a></div>` : `<div><span class="badge" style="margin-bottom: 8px;">Coming soon</span><div class="coming-soon-path">${esc(expected)}</div></div>`}
         </article>`;
-      }).join("")}</div>`;
+      }).join("")}</div>` : emptyCard(`${meta.title} coming soon`, `No ${meta.short.toLowerCase()} have been uploaded for ${sub.code} yet.`);
     } else if (slug === "youtube") {
-      body = `<div class="grid-3">${(sub.videos || []).map((v) => `<article class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+      const vids = sub.videos || [];
+      body = `${vids.length ? `<div class="grid-3">${vids.map((v) => `<article class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
         <div><div class="video-thumb">${icon("play-circle", 42)}</div><span class="badge">${esc(v.channel)}</span> ${sampleBadge(v.isSample)}<h2 style="margin-top: 10px; font-size: 1.05rem; font-weight: 700;">${esc(v.title)}</h2><p class="card-muted" style="margin-top: 4px; font-size: 0.82rem;">Duration: ${esc(v.duration)}</p></div>
         <div style="margin-top: 14px;">${v.url ? `<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">Watch →</a>` : `<button type="button" class="btn btn-sm is-disabled" disabled>Coming soon</button>`}</div>
-      </article>`).join("")}</div>
+      </article>`).join("")}</div>` : emptyCard("Subject playlists coming soon", `No YouTube playlists linked for ${sub.code} yet. Check the recommended channels below.`)}
       <div class="card" style="margin-top: 22px;"><h2 style="font-size: 1.18rem; font-weight: 700;">Recommended Channels</h2><div class="grid-4" style="margin-top: 14px;">${RECOMMENDED_CHANNELS.map((c) => `<div class="list-row" style="flex-direction: column; align-items: flex-start; gap: 6px;"><strong>${esc(c.name)}</strong><span class="badge">${esc(c.focus)}</span><span class="card-muted" style="font-size: 0.8rem;">${esc(c.note)}</span></div>`).join("")}</div></div>`;
     } else if (slug === "important") {
       const items = sub.important || [];
-      const shown = state.importantFilter === "all" ? items : items.filter((q) => q.type === state.importantFilter);
-      body = `<div class="filter-bar">${[["all", "All"], ["long", "Long Answer"], ["short", "Short Answer"], ["frequent", "Frequently Asked"]].map(([k, l]) => `<button type="button" class="chip${state.importantFilter === k ? " is-active" : ""}" data-imp-cat="${k}">${l}</button>`).join("")}</div>
-      <div style="display: grid; gap: 12px;">${shown.map((q) => `<article class="card"><div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;"><span class="badge">${q.type === "long" ? "Long Answer" : q.type === "short" ? "Short Answer" : "Frequently Asked"}</span>${q.high ? `<span class="badge badge-high">High Importance</span>` : ""}${sampleBadge(q.isSample)}</div><p style="font-size: 0.96rem;">${esc(q.text)}</p></article>`).join("")}</div>`;
+      if (!items.length) {
+        body = emptyCard("Important questions coming soon", `No important questions have been added for ${sub.code} yet.`);
+      } else {
+        const shown = state.importantFilter === "all" ? items : items.filter((q) => q.type === state.importantFilter);
+        body = `<div class="filter-bar">${[["all", "All"], ["long", "Long Answer"], ["short", "Short Answer"], ["frequent", "Frequently Asked"]].map(([k, l]) => `<button type="button" class="chip${state.importantFilter === k ? " is-active" : ""}" data-imp-cat="${k}">${l}</button>`).join("")}</div>
+        <div style="display: grid; gap: 12px;">${shown.map((q) => `<article class="card"><div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;"><span class="badge">${q.type === "long" ? "Long Answer" : q.type === "short" ? "Short Answer" : "Frequently Asked"}</span>${q.high ? `<span class="badge badge-high">High Importance</span>` : ""}${sampleBadge(q.isSample)}</div><p style="font-size: 0.96rem;">${esc(q.text)}</p></article>`).join("")}</div>`;
+      }
     } else if (slug === "revision") {
-      body = `<div style="display: grid; gap: 16px;">${(sub.revision || []).map((r) => `<article class="card" style="display: grid; gap: 14px;">
+      const revs = sub.revision || [];
+      body = revs.length ? `<div style="display: grid; gap: 16px;">${revs.map((r) => `<article class="card" style="display: grid; gap: 14px;">
         <div style="display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;"><h2 style="font-size: 1.2rem; font-weight: 700;">${esc(r.topic)}</h2>${sampleBadge(r.isSample)}</div>
         <p class="card-muted">${esc(r.summary)}</p>
         ${r.formulas?.length ? `<div class="formula-expr">${esc(r.formulas.join("   |   "))}</div>` : ""}
         ${r.points?.length ? `<ul class="topic-list">${r.points.map((pt) => `<li><span class="topic-bullet"></span><span>${esc(pt)}</span></li>`).join("")}</ul>` : ""}
         ${r.definitions?.length ? `<div class="grid-2">${r.definitions.map((d) => `<div class="list-row" style="flex-direction: column; align-items: flex-start;"><strong>${esc(d.term)}</strong><span class="card-muted" style="font-size: 0.84rem;">${esc(d.desc)}</span></div>`).join("")}</div>` : ""}
         ${r.flow?.length ? `<div class="flow-row">${r.flow.map((f, i) => `<span class="flow-step">${esc(f)}</span>${i < r.flow.length - 1 ? "→" : ""}`).join("")}</div>` : ""}
-      </article>`).join("")}</div>`;
+      </article>`).join("")}</div>` : emptyCard("Quick revision notes coming soon", `No revision sheets have been added for ${sub.code} yet.`);
     }
 
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: dept.short, href: `#/dept/${dept.id}` }, { label: `S${sem}`, href: `#/dept/${dept.id}/sem/${sem}` }, { label: sub.shortName || sub.name, href: base }, { label: meta.short }])}
-      <div class="page-banner"><div><span class="badge">${esc(sub.code)} · ${esc(meta.tag)}</span><h1 class="page-banner-title" style="margin-top: 10px;">${esc(sub.name)} — ${esc(meta.short)}</h1></div>${sampleBadge(sub.isSample)}</div>
+      <div class="page-banner">${buildBannerHead(`${sub.code} · ${meta.tag}`, sub.name, meta.short, `<strong class="desc-lead">${esc(meta.title)}</strong> — ${esc(subjectSummary(sub))}`, "bar", [esc(dept.short), `S${sem}`, ...(sub.type ? [esc(sub.type)] : [])])}${sampleBadge(sub.isSample)}</div>
       <nav class="resource-tabs" aria-label="Resources">${RESOURCES_META.map((r) => `<a href="${base}/${esc(r.slug)}" class="resource-tab${r.slug === slug ? " is-active" : ""}">${esc(r.short)}</a>`).join("")}</nav>
       ${body}
     </div></section>`;
@@ -930,7 +1060,7 @@
 
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Calendar" }])}
-      <div class="page-banner"><div><h1 class="page-banner-title">Academic Calendar</h1><p class="page-banner-desc">Official dates and holidays. Add confirmed university dates in <code>js/data.js</code>.</p></div></div>
+      <div class="page-banner">${buildBannerHead("SCHEDULE", "Academic", "Calendar", `Official dates and holidays managed from <span class="desc-token">js/data.js</span> — only confirmed entries are shown.`, "token", [`${realEvents.length} Confirmed Date${realEvents.length === 1 ? "" : "s"}`, `${examAcademic.length} Exams / Academic`, `${holidays.length} Holiday${holidays.length === 1 ? "" : "s"}`])}</div>
       <div class="calendar-layout">
         <div class="card">
           <div class="calendar-header">
@@ -955,9 +1085,10 @@
   function renderInfoPage(app, key) {
     const info = INFO_PAGES[key];
     if (!info) return renderNotFound(app);
+    const parts = splitTitleHighlight(info.title);
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: info.title }])}
-      <div class="page-banner"><div><h1 class="page-banner-title">${esc(info.title)}</h1><p class="page-banner-desc">${esc(info.subtitle)}</p></div></div>
+      <div class="page-banner">${buildBannerHead("INFO", parts.lead, parts.highlight, `<strong class="desc-lead">${esc(info.subtitle)}</strong>`, "bar")}</div>
       <div style="display: grid; gap: 16px; max-width: 800px;">${info.sections.map((s) => `<article class="card"><h2 style="font-size: 1.15rem; font-weight: 700;">${esc(s.heading)}</h2><p class="card-muted" style="margin-top: 8px; font-size: 0.92rem;">${esc(s.body)}</p></article>`).join("")}</div>
     </div></section>`;
   }
@@ -978,7 +1109,7 @@
     }
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: title }])}
-      <div class="page-banner"><div><span class="badge">Static · mailto</span><h1 class="page-banner-title" style="margin-top: 10px;">${title}</h1></div></div>
+      <div class="page-banner">${buildBannerHead("GET IN TOUCH", isContact ? "Get in" : "Share your", isContact ? "contact" : "feedback", `<span class="desc-callout-lead">${isContact ? "Reach out with questions, corrections, or suggestions." : "Help us improve Noteshub for every KTU batch."}</span>`, "callout")}</div>
       <div class="card" style="max-width: 680px;">
         <form id="mailto-form" class="form-stack">
           <div class="form-field"><label class="form-label" for="mf-name">Name</label><input id="mf-name" class="input-control" required placeholder="Your name"></div>
@@ -1000,9 +1131,9 @@
 
   function renderNotFound(app, msg) {
     app.innerHTML = `<section class="page-section"><div class="container"><div class="empty-state" style="padding: 60px 24px;">
-      <span class="badge" style="margin-bottom: 12px;">404</span>
-      <h1 class="page-banner-title">Page not found</h1>
-      <p class="empty-state-text" style="margin-top: 8px;">${esc(msg || "That route doesn't exist.")}</p>
+      <span class="section-eyebrow" style="display:block;margin-bottom:10px;">ERROR 404</span>
+      <h1 class="page-banner-title">Page <span class="stamp-highlight stamp-highlight--sm">not found</span></h1>
+      <p class="empty-state-text" style="margin-top: 10px;">${esc(msg || "That route doesn't exist.")}</p>
       <a href="#/" class="btn btn-primary">Go Home</a>
     </div></div></section>`;
   }
@@ -1012,7 +1143,7 @@
      ----------------------------------------------------------------------- */
   const SEARCH_FILTERS = [
     ["all", "All"], ["cse", "CSE"], ["sem4", "Sem 4"], ["sem5", "Sem 5"],
-    ["pyq", "PYQ"], ["notes", "Notes"], ["syllabus", "Syllabus"], ["youtube", "Videos"]
+    ["notes", "Notes"], ["syllabus", "Syllabus"], ["youtube", "Videos"]
   ];
 
   function matchesFilter(it, f) {
@@ -1038,14 +1169,14 @@
     const add = (title, items) => { const k = items.filter((it) => matchesFilter(it, state.searchFilter)).slice(0, 8); if (k.length) groups.push({ title, items: k }); };
 
     add("Departments", DEPARTMENTS.filter((d) => hit(`${d.short} ${d.name} ${d.description}`.toLowerCase())).map((d) => ({ title: `${d.short} — ${d.name}`, sub: "Semesters 1–8", href: `#/dept/${d.id}`, dept: d.id })));
-    add("Subjects", SUBJECTS.filter((s) => hit(`${s.name} ${s.code} ${s.dept} ${getDeptShort(s.dept)} sem ${s.sem} s${s.sem} ${s.description}`.toLowerCase())).map((s) => ({ title: `${s.name} (${s.code})`, sub: `${getDeptShort(s.dept)} · S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}`, dept: s.dept, sem: s.sem })));
+    add("Subjects", SUBJECTS.filter((s) => hit(`${s.name} ${s.code} ${s.type || ""} ${s.dept} ${getDeptShort(s.dept)} sem ${s.sem} s${s.sem} ${s.description}`.toLowerCase())).map((s) => ({ title: `${s.name} (${s.code})`, sub: `${getDeptShort(s.dept)} · S${s.sem}${s.type ? " · " + s.type : ""}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}`, dept: s.dept, sem: s.sem })));
 
     const mods = [], papers = [], vids = [];
     SUBJECTS.forEach((s) => {
       const ds = getDeptShort(s.dept);
       const pre = `${s.name} ${s.id} ${s.code} ${s.dept} ${ds} sem ${s.sem} s${s.sem}`.toLowerCase();
       (s.modules || []).forEach((m) => { if (hit(`${pre} module ${m.no} unit ${m.no} ${m.title} notes`.toLowerCase())) mods.push({ title: `Module ${m.no}: ${m.title}`, sub: `${s.name} · Notes`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/notes`, dept: s.dept, sem: s.sem, kind: "notes" }); });
-      ["pyq", "model", "series"].forEach((kind) => (s[kind] || []).forEach((p) => { if (hit(`${pre} ${p.title} ${kind} ${p.year || ""}`.toLowerCase())) papers.push({ title: `${p.title} — ${s.shortName || s.name}`, sub: `${kind.toUpperCase()} · ${ds} S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/${kind}`, dept: s.dept, sem: s.sem, kind }); }));
+      ["model", "series"].forEach((kind) => (s[kind] || []).forEach((p) => { if (hit(`${pre} ${p.title} ${kind} ${p.year || ""}`.toLowerCase())) papers.push({ title: `${p.title} — ${s.shortName || s.name}`, sub: `${kind.toUpperCase()} · ${ds} S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/${kind}`, dept: s.dept, sem: s.sem, kind }); }));
       (s.videos || []).forEach((v) => { if (hit(`${pre} ${v.title} ${v.channel} video youtube`.toLowerCase())) vids.push({ title: v.title, sub: `${v.channel} · ${s.shortName || s.name}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/youtube`, dept: s.dept, sem: s.sem, kind: "youtube" }); });
     });
     add("Notes & Modules", mods);
@@ -1125,7 +1256,7 @@
     const m = document.getElementById(id);
     if (!m || m.hidden) return;
     m.hidden = true;
-    if (state.lenis) state.lenis.start();
+    if (state.lenis) syncLenisLock();
     if (id === "pdf-modal") { document.getElementById("pdf-modal-body").innerHTML = ""; document.getElementById("pdf-modal-panel").classList.remove("is-fullscreen"); }
     if (state.lastFocused && typeof state.lastFocused.focus === "function") { state.lastFocused.focus(); state.lastFocused = null; }
   }
@@ -1177,34 +1308,165 @@
   }
 
   /* -----------------------------------------------------------------------
-     Lenis Smooth Scroll + Scroll Reveals + Router
+     Lenis Smooth Scroll (Adaptive SPA Setup) + Scroll Reveals + Router
      ----------------------------------------------------------------------- */
+  function updateNavbarScrollState() {
+    const nav = document.getElementById("navbar");
+    if (!nav) return;
+    const cur = state.lenis ? state.lenis.scroll : (window.scrollY || window.pageYOffset || 0);
+    nav.classList.toggle("is-scrolled", cur > 24);
+  }
+
+  function hasBlockingOverlay() {
+    if (document.body.classList.contains("intro-active")) return true;
+    const ids = ["search-modal", "picker-modal", "pdf-modal", "mobile-menu"];
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && !el.hidden);
+    });
+  }
+
+  function syncLenisLock() {
+    if (!state.lenis) return;
+    if (hasBlockingOverlay()) state.lenis.stop();
+    else state.lenis.start();
+  }
+
+  function scheduleLenisResize() {
+    if (!state.lenis) return;
+    window.requestAnimationFrame(() => {
+      if (state.lenis) {
+        state.lenis.resize();
+        updateNavbarScrollState();
+      }
+    });
+  }
+
+  function destroyLenis() {
+    if (state.lenisRaf) { window.cancelAnimationFrame(state.lenisRaf); state.lenisRaf = null; }
+    if (state.lenisResizeObs) { state.lenisResizeObs.disconnect(); state.lenisResizeObs = null; }
+    if (state.lenis) {
+      try { state.lenis.destroy(); } catch (e) {}
+      state.lenis = null;
+    }
+    document.documentElement.classList.remove("lenis", "lenis-smooth", "lenis-stopped", "lenis-scrolling");
+  }
+
   function initLenis() {
-    if (prefersReducedMotion()) return;
+    const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     const setup = () => {
+      if (prefersReducedMotion()) { destroyLenis(); updateNavbarScrollState(); return; }
       if (typeof window.Lenis !== "function" || state.lenis) return;
       try {
-        const lenis = new window.Lenis({ duration: 1.15, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), smoothWheel: true, touchMultiplier: 1.6 });
+        const lenis = new window.Lenis({
+          duration: 1.05,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          smoothWheel: true,
+          wheelMultiplier: 1,
+          touchMultiplier: 1.5,
+          syncTouch: false,
+          prevent: (node) => Boolean(node.closest && node.closest("[data-lenis-prevent], .modal-backdrop, .mobile-menu"))
+        });
         state.lenis = lenis;
-        const raf = (t) => { lenis.raf(t); window.requestAnimationFrame(raf); };
-        window.requestAnimationFrame(raf);
-        if (document.body.classList.contains("intro-active")) lenis.stop();
+        lenis.on("scroll", updateNavbarScrollState);
+
+        const raf = (t) => {
+          if (!state.lenis) return;
+          if (!document.hidden) lenis.raf(t);
+          state.lenisRaf = window.requestAnimationFrame(raf);
+        };
+        state.lenisRaf = window.requestAnimationFrame(raf);
+
+        // Keep Lenis scroll limits in sync when accordions, filters, or SPA views change height
+        const appEl = document.getElementById("app");
+        if (appEl && typeof window.ResizeObserver === "function") {
+          state.lenisResizeObs = new window.ResizeObserver(scheduleLenisResize);
+          state.lenisResizeObs.observe(appEl);
+        }
+
+        syncLenisLock();
+        updateNavbarScrollState();
       } catch (e) {}
     };
+
     if (typeof window.Lenis === "function") setup();
     else window.addEventListener("load", setup, { once: true });
+
+    // Native scroll fallback for navbar elevation when Lenis is offline or reduced motion is active
+    window.addEventListener("scroll", () => { if (!state.lenis) updateNavbarScrollState(); }, { passive: true });
+    window.addEventListener("resize", () => { scheduleLenisResize(); updateNavbarScrollState(); }, { passive: true });
+
+    // Live reduced-motion preference adaptation
+    if (mq && typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", (ev) => {
+        if (ev.matches) destroyLenis();
+        else setup();
+      });
+    }
+
+    // Intercept same-page anchor links (e.g. skip-link) smoothly with Lenis
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest('a[href="#app"]');
+      if (!a) return;
+      const target = document.getElementById("app");
+      if (!target) return;
+      e.preventDefault();
+      if (state.lenis) state.lenis.scrollTo(target, { offset: -76 });
+      else target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      target.focus({ preventScroll: true });
+    });
   }
 
   function initScrollReveals() {
     if (state.revealObserver) { state.revealObserver.disconnect(); state.revealObserver = null; }
-    const targets = Array.from(document.querySelectorAll(".section-minimal, .page-banner, .calendar-layout, .footer"));
+    const sections = Array.from(document.querySelectorAll(".section-minimal, .page-banner, .calendar-layout, .footer"));
+    const staggerGroups = Array.from(document.querySelectorAll(
+      ".branch-orbs-wrap, .branch-bento-grid, #resources-section .grid-4, .page-section .grid-3, .page-section .grid-4, .accordion-list, .contrib-list"
+    ));
+
+    // Apply tasteful staggered deal-in delays to cards/items (capped so long lists feel snappy)
+    staggerGroups.forEach((group) => {
+      Array.from(group.children).forEach((child, idx) => {
+        child.classList.add("reveal-stagger-item");
+        child.style.setProperty("--reveal-delay", `${Math.min(idx, 7) * 55}ms`);
+      });
+    });
+
+    const targets = [...sections];
     if (!targets.length) return;
-    if (prefersReducedMotion() || typeof window.IntersectionObserver !== "function") { targets.forEach((el) => el.classList.add("is-inview")); return; }
+    if (prefersReducedMotion() || typeof window.IntersectionObserver !== "function") {
+      targets.forEach((el) => el.classList.add("is-inview"));
+      document.querySelectorAll(".reveal-stagger-item").forEach((el) => el.classList.add("is-inview"));
+      return;
+    }
+
     targets.forEach((el) => el.classList.add("reveal-on-scroll"));
-    state.revealObserver = new window.IntersectionObserver((entries, obs) => {
-      entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("is-inview"); obs.unobserve(en.target); } });
-    }, { threshold: 0.08, rootMargin: "0px 0px -30px 0px" });
-    targets.forEach((el) => state.revealObserver.observe(el));
+    // Also reveal individual stagger items as they enter viewport (bidirectional smooth fade/settle)
+    const allItems = Array.from(document.querySelectorAll(".reveal-stagger-item"));
+    const allObserved = [...targets, ...allItems];
+
+    state.revealObserver = new window.IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) {
+          en.target.classList.add("is-inview");
+        } else if (en.target.classList.contains("reveal-on-scroll")) {
+          // Keep big sections revealed once visited so scrolling back up feels rock-steady
+          // (no blank flashes when scrolling up quickly)
+        }
+      });
+    }, { threshold: 0.06, rootMargin: "0px 0px -24px 0px" });
+
+    allObserved.forEach((el) => state.revealObserver.observe(el));
+
+    // Immediately reveal anything already visible above/within the initial fold
+    window.requestAnimationFrame(() => {
+      allObserved.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight * 0.96 && r.bottom > 0) {
+          el.classList.add("is-inview");
+        }
+      });
+    });
   }
 
   function route() {
@@ -1226,9 +1488,12 @@
     else if (["contact", "feedback"].includes(segs[0]) && segs.length === 1) { document.title = `${segs[0] === "contact" ? "Contact" : "Feedback"} · ${SITE.name}`; renderFormPage(app, segs[0]); }
     else { document.title = `Not Found · ${SITE.name}`; renderNotFound(app); }
 
-    if (state.lenis) state.lenis.scrollTo(0, { immediate: true });
+    if (state.lenis) state.lenis.scrollTo(0, { immediate: true, force: true });
     else window.scrollTo({ top: 0, behavior: "auto" });
+    syncLenisLock();
+    scheduleLenisResize();
     initScrollReveals();
+    updateNavbarScrollState();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
