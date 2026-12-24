@@ -71,7 +71,7 @@ const DEPARTMENTS = [
   },
   {
     id: "me",
-    short: "ME",
+    short: "MECH",
     name: "Mechanical Engineering",
     icon: "gear",
     description: "Thermodynamics, mechanics, fluid dynamics and manufacturing.",
@@ -163,64 +163,18 @@ const RESOURCES_META = [
   }
 ];
 
-/* Trending list (points to real subject routes) */
-const TRENDING = [
-  { num: "01", label: "Operating Systems · Unit 3", href: "#/dept/cse/sem/4/os/notes" },
-  { num: "02", label: "Database Management Systems · PYQ", href: "#/dept/cse/sem/4/dbms/pyq" },
-  { num: "03", label: "Computer Networks · Revision", href: "#/dept/cse/sem/5/pccst501/revision" }
+/* Community Contributors & Stamp Types (clearly labelled Sample until real entries are added) */
+const CONTRIBUTORS = [
+  { rank: 1, handle: "@student_one", badge: "Notes Archivist", count: 42, isSample: true },
+  { rank: 2, handle: "@student_two", badge: "PYQ Curator", count: 37, isSample: true },
+  { rank: 3, handle: "@student_three", badge: "Formula Keeper", count: 29, isSample: true }
 ];
 
-/* Quick Formula & Code Peek per department (Sample reference cards) */
-const BRANCH_PEEK = {
-  cse: {
-    tag: "PCCST501 · SAMPLE",
-    formula: "C = B · log₂(1 + SNR)",
-    caption: "Shannon channel capacity upper bound (bps) for bandwidth B.",
-    filename: "binary_search.c",
-    comment: "// sample O(log n) revision snippet",
-    code: `int lo = 0, hi = n - 1;\nwhile (lo <= hi) {\n  int mid = lo + (hi - lo) / 2;\n  if (a[mid] == key) return mid;\n  if (a[mid] < key) lo = mid + 1;\n  else hi = mid - 1;\n}`
-  },
-  ece: {
-    tag: "ECE · DSP · SAMPLE",
-    formula: "X(k) = Σ x(n) · e^(−j2πkn/N)",
-    caption: "N-point Discrete Fourier Transform (DFT) converting time to frequency.",
-    filename: "rc_filter.txt",
-    comment: "// first-order RC low-pass filter (sample)",
-    code: `f_c  = 1 / (2 * pi * R * C)   // cutoff Hz\n|H|  = 1 / sqrt(1 + (f / f_c)^2)\nphi  = -atan(f / f_c)         // phase lag\n// -3 dB gain at f = f_c`
-  },
-  eee: {
-    tag: "EEE · POWER · SAMPLE",
-    formula: "P = √3 · V_L · I_L · cos(φ)",
-    caption: "Balanced three-phase real power (W) with power factor cos(φ).",
-    filename: "ohms_power.txt",
-    comment: "// core electrical laws (sample)",
-    code: `V = I * R            // Ohm's law\nP = V * I = I^2 * R  // real power (W)\nQ = V * I * sin(phi) // reactive (VAR)\nS = sqrt(P^2 + Q^2)  // apparent (VA)`
-  },
-  me: {
-    tag: "ME · THERMO · SAMPLE",
-    formula: "q = −k · A · (dT / dx)",
-    caption: "Fourier's law of 1D steady-state heat conduction through area A.",
-    filename: "thermo_laws.txt",
-    comment: "// thermodynamics quick sheet (sample)",
-    code: `P * V = n * R * T          // ideal gas\neta   = 1 - (T_c / T_h)    // Carnot max\nRe    = (rho * v * D) / mu // Reynolds no.\n// Re < 2300 laminar (pipe flow)`
-  },
-  aids: {
-    tag: "AI&DS · ML · SAMPLE",
-    formula: "Attention = softmax(QKᵀ / √d_k) · V",
-    caption: "Scaled dot-product attention used across transformer architectures.",
-    filename: "gradient_step.py",
-    comment: "# sample gradient descent update",
-    code: `for epoch in range(epochs):\n    grad = compute_grad(theta, X, y)\n    theta = theta - lr * grad\n# f1 = 2 * (prec * rec) / (prec + rec)`
-  },
-  ecs: {
-    tag: "ECS · EMBEDDED · SAMPLE",
-    formula: "D = T_on / T_pwm  (f = 1 / T_pwm)",
-    caption: "PWM duty cycle controlling average voltage for motors and LEDs.",
-    filename: "gpio_blink.c",
-    comment: "// sample bare-metal toggle loop",
-    code: `while (1) {\n  GPIO_PORT ^= (1 << LED_PIN); // toggle\n  delay_ms(500);               // wait\n}\n// pull-up keeps idle input HIGH`
-  }
-};
+const STAMP_TYPES = [
+  { label: "Handwritten Notes", code: "INK" },
+  { label: "Solved PYQs", code: "PYQ" },
+  { label: "Quick Revision", code: "REV" }
+];
 
 /* Recommended YouTube channels (spec section 7) */
 const RECOMMENDED_CHANNELS = [
@@ -471,16 +425,9 @@ const SUBJECTS = [
   }
 ];
 
-/* Academic Calendar Events (shared by Countdown & Calendar page) */
+/* Academic Calendar Events (non-sample entries only) */
 const EVENTS = [
-  { date: "2026-12-25", type: "holiday", title: "Christmas Day", isSample: true },
-  { date: "2027-01-01", type: "holiday", title: "New Year's Day", isSample: true },
-  { date: "2027-01-12", type: "exam", title: "Series Exam 3", isSample: true },
   { date: "2027-01-26", type: "holiday", title: "Republic Day", isSample: false },
-  { date: "2027-02-18", type: "exam", title: "Model Exam (Sample)", isSample: true },
-  { date: "2027-03-10", type: "academic", title: "Lab Internal Assessment (Sample)", isSample: true },
-  { date: "2027-04-06", type: "exam", title: "End Semester Exam (Sample)", isSample: true },
-  { date: "2027-04-14", type: "holiday", title: "Vishu (Sample)", isSample: true },
   { date: "2027-05-01", type: "holiday", title: "May Day", isSample: false }
 ];
 
@@ -510,7 +457,7 @@ const INFO_PAGES = {
     sections: [
       {
         heading: "Local Storage Only",
-        body: "Your theme preference, study streak, and intro-seen flag are stored only in your browser (localStorage / sessionStorage)."
+        body: "Your theme preference and intro-seen flag are stored only in your browser (localStorage / sessionStorage)."
       },
       {
         heading: "External Fonts & Lenis",

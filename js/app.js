@@ -11,7 +11,6 @@
 
   const state = {
     homeSem: SITE.defaultSem || 5,
-    peekDept: SITE.defaultDept || "cse",
     quoteIndex: 0,
     quoteTimer: null,
     searchFilter: "all",
@@ -22,11 +21,7 @@
     pickerResource: "notes",
     lastFocused: null,
     lenis: null,
-    revealObserver: null,
-    pomodoroTimer: null,
-    pomodoroMode: "focus",
-    pomodoroLeft: 25 * 60,
-    pomodoroRunning: false
+    revealObserver: null
   };
 
   /* -----------------------------------------------------------------------
@@ -90,6 +85,17 @@
   }
 
   function getDept(id) { return DEPARTMENTS.find((d) => d.id === id) || null; }
+  function getDeptShort(id) { const d = getDept(id); return d ? d.short : String(id || "").toUpperCase(); }
+  function hasContactEmail() {
+    const email = String(SITE.contactEmail || "").trim().toLowerCase();
+    return Boolean(email && email !== "noteshub@example.com");
+  }
+  function subjectHasContent(sub) {
+    if (!sub) return false;
+    const hasPdf = (arr) => Array.isArray(arr) && arr.some((item) => Boolean(item && String(item.pdf || "").trim()));
+    const hasUrl = (arr) => Array.isArray(arr) && arr.some((item) => Boolean(item && String(item.url || "").trim()));
+    return hasPdf(sub.modules) || hasPdf(sub.pyq) || hasPdf(sub.model) || hasPdf(sub.series) || hasUrl(sub.videos);
+  }
   function getSubjects(deptId, sem) { return SUBJECTS.filter((s) => s.dept === deptId && Number(s.sem) === Number(sem)); }
   function getSubject(deptId, sem, subId) { return SUBJECTS.find((s) => s.dept === deptId && Number(s.sem) === Number(sem) && s.id === subId) || null; }
   function sampleBadge(flag) { return flag ? `<span class="badge badge-sample">Sample</span>` : ""; }
@@ -117,42 +123,6 @@
     document.getElementById("theme-toggle")?.addEventListener("click", () => {
       applyTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
     });
-  }
-
-  /* -----------------------------------------------------------------------
-     Study Streak (localStorage: +1 per new day, resets after a missed day)
-     ----------------------------------------------------------------------- */
-  function updateAndGetStreak() {
-    const now = new Date();
-    const today = isoDate(now);
-    const yesterday = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-    let data = { count: 0, lastDate: "" };
-    try {
-      const raw = localStorage.getItem("noteshub-streak-v2");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        data = { count: Number(parsed.count) || 0, lastDate: String(parsed.lastDate || "") };
-      }
-    } catch (e) {}
-    if (data.lastDate !== today) {
-      data.count = data.lastDate === yesterday ? data.count + 1 : 1;
-      data.lastDate = today;
-      try { localStorage.setItem("noteshub-streak-v2", JSON.stringify(data)); } catch (e) {}
-    }
-    return data;
-  }
-
-  function getNextExam() {
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    return EVENTS
-      .filter((e) => e.type === "exam")
-      .map((e) => {
-        const [y, m, d] = e.date.split("-").map(Number);
-        return { ...e, days: Math.ceil((new Date(y, m - 1, d).getTime() - todayStart) / 86400000) };
-      })
-      .filter((e) => e.days >= 0)
-      .sort((a, b) => a.days - b.days)[0] || null;
   }
 
   /* -----------------------------------------------------------------------
@@ -310,8 +280,8 @@
             <h3 class="footer-title">Explore</h3>
             <div class="footer-links">
               <a href="#/about">About</a>
-              <a href="#/contact">Contact</a>
-              <a href="#/feedback">Feedback</a>
+              ${hasContactEmail() ? `<a href="#/contact">Contact</a>
+              <a href="#/feedback">Feedback</a>` : ""}
               <a href="#/calendar">Academic Calendar</a>
             </div>
           </div>
@@ -349,26 +319,11 @@
 
   function clearQuoteTimer() {
     if (state.quoteTimer) { window.clearTimeout(state.quoteTimer); state.quoteTimer = null; }
-    if (state.pomodoroTimer) { window.clearInterval(state.pomodoroTimer); state.pomodoroTimer = null; state.pomodoroRunning = false; }
   }
 
   /* -----------------------------------------------------------------------
-     Saved / Bookmarked Subjects & Last Viewed (localStorage)
+     Last Viewed Subject (localStorage)
      ----------------------------------------------------------------------- */
-  function loadSaved() {
-    try {
-      const raw = JSON.parse(localStorage.getItem("noteshub-saved") || "[]");
-      return Array.isArray(raw) ? raw : [];
-    } catch (e) { return []; }
-  }
-  function toggleSaved(key) {
-    const list = loadSaved();
-    const idx = list.indexOf(key);
-    if (idx >= 0) list.splice(idx, 1); else list.unshift(key);
-    try { localStorage.setItem("noteshub-saved", JSON.stringify(list)); } catch (e) {}
-    return idx < 0;
-  }
-  function isSaved(key) { return loadSaved().includes(key); }
   function recordLastViewed(sub) {
     if (!sub) return;
     try {
@@ -383,102 +338,11 @@
   function loadLastViewed() {
     try { return JSON.parse(localStorage.getItem("noteshub-last") || "null"); } catch (e) { return null; }
   }
-  function openSavedModal() {
-    const modal = document.getElementById("saved-modal");
-    const body = document.getElementById("saved-modal-body");
-    if (!modal || !body) return;
-    const keys = loadSaved();
-    const subs = keys.map((k) => {
-      const [d, s, id] = k.split("/");
-      return getSubject(d, Number(s), id);
-    }).filter(Boolean);
-    body.innerHTML = subs.length ? subs.map((sub) => {
-      const key = `${sub.dept}/${sub.sem}/${sub.id}`;
-      return `<div class="search-result-item">
-        <a href="#/dept/${esc(sub.dept)}/sem/${esc(sub.sem)}/${esc(sub.id)}" style="flex:1;" data-saved-link>
-          <div class="search-result-title">${esc(sub.name)} (${esc(sub.code)})</div>
-          <div class="search-result-sub">${esc(sub.dept.toUpperCase())} · S${esc(sub.sem)}</div>
-        </a>
-        <button type="button" class="btn btn-sm btn-outline" data-unpin="${esc(key)}">Remove</button>
-      </div>`;
-    }).join("") : `<div class="empty-state"><p class="empty-state-title">No saved subjects yet</p><p class="empty-state-text">Click the star icon on any subject card to pin it here for quick exam access.</p></div>`;
-    body.querySelectorAll("[data-saved-link]").forEach((a) => a.addEventListener("click", () => closeModal("saved-modal")));
-    body.querySelectorAll("[data-unpin]").forEach((b) => b.addEventListener("click", () => { toggleSaved(b.getAttribute("data-unpin")); openSavedModal(); updateSavedCount(); }));
-    state.lastFocused = document.activeElement;
-    modal.hidden = false;
-    if (state.lenis) state.lenis.stop();
-  }
-  function updateSavedCount() {
-    const badge = document.getElementById("saved-count-label");
-    if (badge) badge.textContent = String(loadSaved().length);
-  }
 
   /* -----------------------------------------------------------------------
-     HOME PAGE (Original dark midnight hero + round orbs + smart helpers)
+     HOME PAGE (Original dark midnight hero + round orbs + resources + toolkit)
      ----------------------------------------------------------------------- */
-  function buildPeekCards(deptId) {
-    const p = BRANCH_PEEK[deptId] || BRANCH_PEEK.cse;
-    return `
-      <div class="blueprint-dark">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="badge" style="color:#cfe0ff;border-color:rgba(143,176,255,0.4);">${esc(p.tag)}</span>
-          <span style="font-family:var(--mono);font-size:0.72rem;color:#8fb0ff;">FORMULA SHEET</span>
-        </div>
-        <div class="blueprint-formula">${esc(p.formula)}</div>
-        <div style="font-size:0.84rem;color:#b6c2d9;">${esc(p.caption)}</div>
-      </div>
-      <div class="terminal-dark">
-        <div class="terminal-head">
-          <div style="display:inline-flex;align-items:center;gap:10px;">
-            <span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-            <span>${esc(p.filename)}</span>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline" id="copy-code-btn">Copy</button>
-        </div>
-        <pre class="terminal-pre"><code><span class="terminal-comment">${esc(p.comment)}</span>\n${esc(p.code)}</code></pre>
-      </div>
-    `;
-  }
-
-  function buildHeroSubjectCards(sem) {
-    const subs = getSubjects(SITE.defaultDept || "cse", sem);
-    if (!subs.length) {
-      return `<div class="empty-state" style="grid-column: 1 / -1;"><h3 class="empty-state-title">No subjects for S${esc(sem)} yet</h3><p class="empty-state-text">Add entries inside <code>js/data.js</code>.</p></div>`;
-    }
-    return subs.map((s, idx) => {
-      const base = `#/dept/${esc(s.dept)}/sem/${esc(s.sem)}/${esc(s.id)}`;
-      const key = `${s.dept}/${s.sem}/${s.id}`;
-      const pinned = isSaved(key);
-      const feat = sem === 5 && idx === 0 ? " is-featured" : "";
-      return `
-        <article class="subject-tile${feat}">
-          <div>
-            <div class="subject-tile-top">
-              <span class="subject-code">${esc(s.code || s.id.toUpperCase())}</span>
-              <div style="display:flex;align-items:center;gap:6px;">
-                ${s.type === "Elective" ? `<span class="badge">Elective</span>` : (s.code?.startsWith("SAMPLE") ? sampleBadge(true) : "")}
-                <button type="button" class="tile-pin-btn${pinned ? " is-pinned" : ""}" data-pin-key="${esc(key)}" aria-pressed="${pinned}" aria-label="${pinned ? "Remove bookmark" : "Bookmark subject"}" title="${pinned ? "Saved" : "Save subject"}">
-                  ${icon("star", 13)}
-                </button>
-              </div>
-            </div>
-            <a href="${base}" class="subject-tile-title">${esc(s.displayName || s.name)}</a>
-          </div>
-          <div class="subject-tile-links">
-            <a href="${base}/notes">Notes</a>
-            <a href="${base}/pyq">PYQs</a>
-            <a href="${base}/syllabus">Syllabus</a>
-          </div>
-        </article>
-      `;
-    }).join("");
-  }
-
   function renderHome(app) {
-    const streak = updateAndGetStreak();
-    const nextExam = getNextExam();
-    const streakPct = Math.min(100, Math.max(10, Math.round((streak.count / 14) * 100)));
-    const initialSubs = getSubjects(SITE.defaultDept || "cse", state.homeSem);
     const initialQuote = formatQuote(QUOTES[state.quoteIndex % QUOTES.length]);
 
     const deckCards = [
@@ -608,17 +472,19 @@
         </div>
       </section>
 
-      <!-- Round Branch Orbs (dark midnight style with subtle colored rings) -->
-      <section class="section-minimal" id="departments-section">
+      <!-- Departments: Round Branch Orbs + Creative 3x2 Bento Grid -->
+      <section class="section-minimal branch-section" id="departments-section">
         <div class="container">
-          <div class="section-header">
+          <div class="section-header branch-section-head">
             <div>
-              <h2 class="section-title">Branches</h2>
-              <p class="section-subtitle">${DEPARTMENTS.length} engineering departments, eight semesters each.</p>
+              <span class="community-eyebrow branch-eyebrow">01 · DEPARTMENTS</span>
+              <h2 class="branch-heading">Pick your <span class="stamp-highlight branch-highlight">branch</span></h2>
+              <p class="section-subtitle">${DEPARTMENTS.length} departments, eight semesters each. Jump straight to the subjects you need.</p>
             </div>
             <a href="#/departments" class="btn btn-sm">Explore all →</a>
           </div>
-          <div class="branch-orbs-wrap">
+
+          <div class="branch-orbs-wrap" aria-label="Quick branch links">
             ${DEPARTMENTS.map((d) => {
               const cnt = SUBJECTS.filter((s) => s.dept === d.id).length;
               return `<a href="#/dept/${esc(d.id)}" class="branch-orb" data-orb="${esc(d.id)}" title="${esc(d.name)}">
@@ -627,43 +493,40 @@
               </a>`;
             }).join("")}
           </div>
-        </div>
-      </section>
 
-      <!-- Minimal Study Pulse: Trending · Exam Countdown · Streak -->
-      <section class="section-minimal">
-        <div class="container">
-          <div class="pulse-grid">
-            <div class="card">
-              <div style="font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-subtle); margin-bottom: 10px;">Trending this week</div>
-              ${TRENDING.map((t) => `<a href="${esc(t.href)}" class="trending-row"><span class="trending-num">${esc(t.num)}</span><span>${esc(t.label)}</span></a>`).join("")}
-            </div>
+          <div class="branch-bento-grid">
+            ${DEPARTMENTS.map((d) => {
+              const suitMap = { cse: "♠", ece: "♠", eee: "♥", me: "♥", aids: "♣", ecs: "♣" };
+              const suit = suitMap[d.id] || "♠";
+              const subs = SUBJECTS.filter((s) => s.dept === d.id);
+              const activeSems = new Set(subs.map((s) => Number(s.sem)));
+              return `<article class="branch-bento-card" data-branch="${esc(d.id)}">
+                <span class="branch-bento-edge" aria-hidden="true"></span>
+                <div class="branch-bento-face">
+                  <span class="branch-bento-spot" aria-hidden="true"></span>
+                  <span class="branch-bento-watermark" aria-hidden="true">${suit}</span>
 
-            <div class="card">
-              <div style="display: flex; justify-content: space-between; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-subtle);">
-                <span>Exam Countdown</span>
-                <a href="#/calendar" class="card-muted">Calendar →</a>
-              </div>
-              ${nextExam ? `
-                <div class="countdown-row">
-                  <div class="countdown-box">${esc(nextExam.days)}</div>
-                  <div>
-                    <div style="font-weight: 700; font-size: 1rem;">${nextExam.days === 0 ? "Today: " : "days to "}${esc(nextExam.title)}</div>
-                    <div class="card-muted" style="font-size: 0.8rem;">${esc(nextExam.date)}</div>
+                  <div class="branch-bento-top">
+                    <span class="branch-seal">${icon(d.icon, 22)}</span>
+                    <span class="branch-code-pill">${esc(d.short)}</span>
+                  </div>
+
+                  <h3 class="branch-bento-title">
+                    <a href="#/dept/${esc(d.id)}" class="branch-bento-title-link">${esc(d.name)}</a>
+                  </h3>
+                  <p class="branch-bento-desc">${esc(d.description)}</p>
+
+                  <div class="branch-sem-strip" aria-label="${esc(d.short)} semesters">
+                    ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<a href="#/dept/${esc(d.id)}/sem/${n}" class="branch-sem-chip${activeSems.has(n) ? " has-subs" : ""}" title="${esc(d.short)} Semester ${n}">S${n}</a>`).join("")}
+                  </div>
+
+                  <div class="branch-bento-foot">
+                    <span class="branch-bento-meta">${subs.length} sample subject${subs.length === 1 ? "" : "s"} · 8 sems</span>
+                    <a href="#/dept/${esc(d.id)}" class="branch-bento-open">Open department <span class="branch-bento-arrow" aria-hidden="true">→</span></a>
                   </div>
                 </div>
-              ` : `<p class="card-muted" style="margin-top: 16px;">No upcoming exam</p>`}
-            </div>
-
-            <div class="card">
-              <div style="display: flex; justify-content: space-between; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-subtle);">
-                <span>Your Streak</span>
-                <span class="badge">${icon("flame", 12)} Auto</span>
-              </div>
-              <div style="margin-top: 12px; font-size: 1.45rem; font-weight: 700;">${esc(streak.count)}-day streak</div>
-              <div class="streak-track"><div class="streak-fill" style="width: ${streakPct}%;"></div></div>
-              <div class="card-muted" style="font-size: 0.78rem;">${streak.count <= 1 ? "First visit — saved in browser" : "Keep visiting daily to grow it"}</div>
-            </div>
+              </article>`;
+            }).join("")}
           </div>
         </div>
       </section>
@@ -676,7 +539,7 @@
               <h2 class="section-title">Resources inside every subject</h2>
               <p class="section-subtitle">${SUBJECTS.length} sample subjects — click any card to jump directly to it.</p>
             </div>
-            <a href="mailto:${encodeURIComponent(SITE.contactEmail)}?subject=${encodeURIComponent("Sharing Notes for Noteshub")}" class="btn btn-sm">Share yours</a>
+            ${hasContactEmail() ? `<a href="mailto:${encodeURIComponent(SITE.contactEmail)}?subject=${encodeURIComponent("Sharing Notes for Noteshub")}" class="btn btn-sm">Share yours</a>` : ""}
           </div>
           <div class="grid-4">
             ${RESOURCES_META.map((r) => `
@@ -693,316 +556,100 @@
         </div>
       </section>
 
-      <!-- Quick Formula Blueprint & Terminal Code Peek (All 6 Departments) -->
-      <section class="section-minimal" id="formulas-section">
+      <!-- Community & Note Sharing Section -->
+      <section class="section-minimal community-section" id="community-section">
         <div class="container">
-          <div class="section-header">
-            <div>
-              <h2 class="section-title">Quick formula &amp; code peek</h2>
-              <p class="section-subtitle">Switch branches below for Sample 2 a.m. revision cards across every department.</p>
-            </div>
-            <a href="#/dept/${esc(state.peekDept)}" class="btn btn-sm" id="peek-dept-link">Explore ${esc((getDept(state.peekDept) || DEPARTMENTS[0]).short)} →</a>
-          </div>
-          <div class="peek-chips" role="group" aria-label="Choose department formula sheet">
-            ${DEPARTMENTS.map((d) => `
-              <button type="button" class="chip${d.id === state.peekDept ? " is-active" : ""}" data-peek-dept="${esc(d.id)}" aria-pressed="${d.id === state.peekDept}">${esc(d.short)}</button>
-            `).join("")}
-          </div>
-          <div class="peek-grid" id="peek-cards-mount" aria-live="polite">
-            ${buildPeekCards(state.peekDept)}
-          </div>
-        </div>
-      </section>
+          <div class="community-grid">
+            <div class="community-copy">
+              <span class="community-eyebrow">COMMUNITY</span>
+              <h2 class="community-title">
+                Every share earns a <span class="stamp-highlight">stamp</span>
+              </h2>
+              <p class="community-desc">Got clean handwritten notes, solved PYQs, or a sharp revision sheet? Send it in and leave your mark for the next batch.</p>
 
-      <!-- KTU 2024 Study Toolkit (SGPA Calculator + Pomodoro Timer) -->
-      <section class="section-minimal" id="toolkit-section">
-        <div class="container">
-          <div class="section-header">
-            <div>
-              <h2 class="section-title">KTU 2024 Study Toolkit</h2>
-              <p class="section-subtitle">Practical tools for every engineering branch — calculate SGPA, run focused study blocks, or jump straight back into your subjects.</p>
-            </div>
-            <button type="button" class="btn btn-sm" id="toolkit-search-btn">${icon("search", 14)} Search all branches</button>
-          </div>
-
-          <div class="toolkit-grid">
-            <!-- Live KTU 2024 SGPA Calculator -->
-            <div class="card toolkit-card sgpa-card">
-              <div class="toolkit-card-head">
-                <div>
-                  <span class="badge">KTU 2024 SCALE</span>
-                  <h3 class="toolkit-card-title">SGPA Calculator</h3>
-                </div>
-                <div class="sgpa-result-box" aria-live="polite">
-                  <span class="sgpa-result-label">SGPA</span>
-                  <span class="sgpa-result-val" id="sgpa-value">8.50</span>
-                </div>
+              <div class="community-actions">
+                <a href="#/departments" class="hero-cta-btn hero-cta-primary">
+                  <span>Browse notes</span>
+                  <span class="hero-cta-arrow" aria-hidden="true">→</span>
+                </a>
+                ${hasContactEmail()
+                  ? `<a href="mailto:${encodeURIComponent(SITE.contactEmail)}?subject=${encodeURIComponent("Sharing Notes for Noteshub")}" class="hero-cta-btn hero-cta-secondary">
+                      <span>Share yours</span>
+                    </a>`
+                  : `<button type="button" class="hero-cta-btn hero-cta-secondary" id="share-yours-placeholder">
+                      <span>Share yours</span>
+                    </button>`}
               </div>
 
-              <div class="sgpa-col-labels" aria-hidden="true">
-                <span>Course</span>
-                <span>Credits</span>
-                <span>Grade</span>
-                <span></span>
-              </div>
-              <div class="sgpa-rows" id="sgpa-rows"></div>
+              <p class="community-hint" id="share-yours-status" role="status" aria-live="polite" hidden></p>
 
-              <div class="sgpa-actions">
-                <button type="button" class="btn btn-sm btn-outline" id="sgpa-add-btn">+ Add course</button>
-                <button type="button" class="btn btn-sm btn-outline" id="sgpa-reset-btn">Reset</button>
-                <div class="sgpa-meta">
-                  <span>Credits: <strong id="sgpa-credits">18</strong></span>
-                  <span>·</span>
-                  <span>Est. %: <strong id="sgpa-percent">85.0%</strong></span>
-                </div>
-              </div>
-              <p class="toolkit-note">Official 2024 grading: S=10 · A+=9 · A=8.5 · B+=8 · B=7.5 · C+=7 · C=6.5 · D=6 · P=5.5 · F/FE/Ab=0. Pass requires ≥40% in ESE &amp; ≥50% overall.</p>
+              ${(() => {
+                const last = loadLastViewed();
+                return last ? `<div class="quick-strip" style="margin-top: 18px;"><a href="${esc(last.href)}" class="quick-pill"><span class="quick-dot" aria-hidden="true"></span>Continue: <strong>${esc(last.code)} · ${esc(last.name)}</strong> →</a></div>` : "";
+              })()}
+
+              <p class="community-signature" aria-hidden="true">every upload earns a stamp</p>
             </div>
 
-            <!-- Focus Timer (Pomodoro) -->
-            <div class="card toolkit-card pomo-card">
-              <div class="toolkit-card-head">
-                <div>
-                  <span class="badge">${icon("flame", 12)} FOCUS</span>
-                  <h3 class="toolkit-card-title">Pomodoro Timer</h3>
+            <div class="contrib-stack">
+              <span class="contrib-card-edge" aria-hidden="true"></span>
+              <div class="contrib-card">
+                <div class="contrib-head">
+                  <span class="contrib-kicker">TOP CONTRIBUTORS${CONTRIBUTORS.some((c) => c.isSample) ? " (SAMPLE)" : ""}</span>
+                  <span class="contrib-seal-tag">STAMPS</span>
                 </div>
-                <span class="pomo-sessions" id="pomo-sessions">0 sessions done</span>
-              </div>
 
-              <div class="pomo-modes" role="group" aria-label="Timer mode">
-                <button type="button" class="chip pomo-mode-btn is-active" data-pomo-mode="focus" data-pomo-mins="25">25m Focus</button>
-                <button type="button" class="chip pomo-mode-btn" data-pomo-mode="short" data-pomo-mins="5">5m Break</button>
-                <button type="button" class="chip pomo-mode-btn" data-pomo-mode="long" data-pomo-mins="15">15m Deep</button>
-              </div>
+                ${(() => {
+                  const maxCount = Math.max(1, ...CONTRIBUTORS.map((c) => Number(c.count) || 0));
+                  return `<ul class="contrib-list">
+                    ${CONTRIBUTORS.map((c) => {
+                      const pct = Math.max(14, Math.round(((Number(c.count) || 0) / maxCount) * 100));
+                      return `<li class="contrib-row" data-rank="${esc(c.rank)}">
+                        <span class="contrib-rank" aria-label="Rank ${esc(c.rank)}">${esc(c.rank)}</span>
+                        <div class="contrib-info">
+                          <div class="contrib-top">
+                            <span class="contrib-handle">${esc(c.handle)}</span>
+                            <span class="contrib-count">${esc(c.count)} notes</span>
+                          </div>
+                          <div class="contrib-meta">
+                            <span class="contrib-badge-label">${esc(c.badge)}</span>
+                            <span class="contrib-bar" aria-hidden="true"><span class="contrib-bar-fill" style="width: ${pct}%;"></span></span>
+                          </div>
+                        </div>
+                      </li>`;
+                    }).join("")}
+                  </ul>`;
+                })()}
 
-              <div class="pomo-display-wrap">
-                <div class="pomo-clock" id="pomo-clock" aria-live="off">25:00</div>
-                <div class="pomo-status" id="pomo-status">Ready for a focused study block</div>
-                <div class="pomo-track"><div class="pomo-fill" id="pomo-fill" style="width: 0%;"></div></div>
+                <div class="contrib-stamps-footer">
+                  <span class="contrib-stamps-caption">Collectible stamps:</span>
+                  <div class="contrib-stamps-row">
+                    ${STAMP_TYPES.map((st, i) => `<span class="mini-stamp mini-stamp--${i + 1}"><span class="mini-stamp-code">${esc(st.code)}</span> ${esc(st.label)}</span>`).join("")}
+                  </div>
+                </div>
               </div>
-
-              <div class="pomo-controls">
-                <button type="button" class="btn btn-primary" id="pomo-toggle-btn">Start Focus</button>
-                <button type="button" class="btn btn-outline" id="pomo-reset-btn">Reset</button>
-              </div>
-              <p class="toolkit-note">Pair 25-minute deep work sprints with 5-minute breaks to stay sharp during series and end-sem prep. Saved locally in your browser.</p>
             </div>
-          </div>
-
-          <div class="quick-strip toolkit-quick-strip">
-            ${(() => {
-              const last = loadLastViewed();
-              return last
-                ? `<a href="${esc(last.href)}" class="quick-pill"><span class="quick-dot" aria-hidden="true"></span>Continue: <strong>${esc(last.code)} · ${esc(last.name)}</strong> →</a>`
-                : `<a href="#/departments" class="quick-pill"><span class="quick-dot" aria-hidden="true"></span>Pick your branch: <strong>CSE · ECE · EEE · ME · AI&amp;DS · ECS</strong> →</a>`;
-            })()}
-            <button type="button" class="quick-pill" id="open-saved-btn">${icon("star", 14)} Saved (<strong id="saved-count-label">${loadSaved().length}</strong>)</button>
-            <a href="#/departments" class="quick-pill">Browse all 6 branches →</a>
           </div>
         </div>
       </section>
     `;
 
-    // Wire Study Toolkit: Global Search, Saved Modal, SGPA Calculator & Pomodoro Timer
-    document.getElementById("toolkit-search-btn")?.addEventListener("click", () => openSearchModal("", "all"));
-    document.getElementById("open-saved-btn")?.addEventListener("click", openSavedModal);
-
-    // --- KTU 2024 SGPA Calculator ---
-    const KTU_GRADES = [
-      { label: "S (10)", val: 10 },
-      { label: "A+ (9)", val: 9 },
-      { label: "A (8.5)", val: 8.5 },
-      { label: "B+ (8)", val: 8 },
-      { label: "B (7.5)", val: 7.5 },
-      { label: "C+ (7)", val: 7 },
-      { label: "C (6.5)", val: 6.5 },
-      { label: "D (6)", val: 6 },
-      { label: "P (5.5)", val: 5.5 },
-      { label: "F / FE / Ab (0)", val: 0 }
-    ];
-    const defaultCourses = () => [
-      { name: "Course 1", credits: 4, grade: 9 },
-      { name: "Course 2", credits: 4, grade: 8.5 },
-      { name: "Course 3", credits: 4, grade: 8 },
-      { name: "Course 4", credits: 3, grade: 9 },
-      { name: "Course 5", credits: 3, grade: 8 }
-    ];
-    let courses = defaultCourses();
-    const sgpaRows = document.getElementById("sgpa-rows");
-    const sgpaVal = document.getElementById("sgpa-value");
-    const sgpaCredits = document.getElementById("sgpa-credits");
-    const sgpaPercent = document.getElementById("sgpa-percent");
-
-    const calcSgpa = () => {
-      let totCred = 0, totPts = 0;
-      courses.forEach((c) => {
-        const cr = Math.max(0, Number(c.credits) || 0);
-        totCred += cr;
-        totPts += cr * (Number(c.grade) || 0);
-      });
-      const sgpa = totCred > 0 ? totPts / totCred : 0;
-      if (sgpaVal) sgpaVal.textContent = sgpa.toFixed(2);
-      if (sgpaCredits) sgpaCredits.textContent = String(totCred);
-      if (sgpaPercent) sgpaPercent.textContent = `${(sgpa * 10).toFixed(1)}%`;
-    };
-
-    const renderSgpaRows = () => {
-      if (!sgpaRows) return;
-      sgpaRows.innerHTML = courses.map((c, i) => `
-        <div class="sgpa-row" data-row-idx="${i}">
-          <input type="text" class="sgpa-input" value="${esc(c.name)}" data-sgpa-field="name" aria-label="Course ${i + 1} name" placeholder="Course ${i + 1}">
-          <select class="sgpa-select" data-sgpa-field="credits" aria-label="Course ${i + 1} credits">
-            ${[1, 1.5, 2, 3, 4, 5].map((cr) => `<option value="${cr}"${Number(c.credits) === cr ? " selected" : ""}>${cr}</option>`).join("")}
-          </select>
-          <select class="sgpa-select" data-sgpa-field="grade" aria-label="Course ${i + 1} grade">
-            ${KTU_GRADES.map((g) => `<option value="${g.val}"${Number(c.grade) === g.val ? " selected" : ""}>${esc(g.label)}</option>`).join("")}
-          </select>
-          <button type="button" class="sgpa-rm-btn" data-sgpa-remove="${i}" aria-label="Remove course ${i + 1}"${courses.length <= 1 ? " disabled" : ""}>×</button>
-        </div>
-      `).join("");
-
-      sgpaRows.querySelectorAll("[data-sgpa-field]").forEach((el) => {
-        const handler = () => {
-          const row = el.closest("[data-row-idx]");
-          const idx = Number(row?.getAttribute("data-row-idx"));
-          const field = el.getAttribute("data-sgpa-field");
-          if (courses[idx] && field) {
-            courses[idx][field] = field === "name" ? el.value : Number(el.value);
-            calcSgpa();
-          }
-        };
-        el.addEventListener("input", handler);
-        el.addEventListener("change", handler);
-      });
-      sgpaRows.querySelectorAll("[data-sgpa-remove]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (courses.length <= 1) return;
-          courses.splice(Number(btn.getAttribute("data-sgpa-remove")), 1);
-          renderSgpaRows();
-          calcSgpa();
+    if (!prefersReducedMotion()) {
+      app.querySelectorAll(".branch-bento-face").forEach((face) => {
+        face.addEventListener("pointermove", (e) => {
+          if (e.pointerType === "touch") return;
+          const r = face.getBoundingClientRect();
+          face.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+          face.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
         });
-      });
-    };
-    renderSgpaRows();
-    calcSgpa();
-
-    document.getElementById("sgpa-add-btn")?.addEventListener("click", () => {
-      if (courses.length >= 12) return;
-      courses.push({ name: `Course ${courses.length + 1}`, credits: 3, grade: 8 });
-      renderSgpaRows();
-      calcSgpa();
-    });
-    document.getElementById("sgpa-reset-btn")?.addEventListener("click", () => {
-      courses = defaultCourses();
-      renderSgpaRows();
-      calcSgpa();
-    });
-
-    // --- Pomodoro Focus Timer ---
-    const POMO_MODES = {
-      focus: { mins: 25, label: "Ready for a focused study block", running: "Stay focused — you've got this" },
-      short: { mins: 5, label: "Short 5-minute recharge break", running: "Stretch, hydrate & rest your eyes" },
-      long: { mins: 15, label: "Deep 15-minute recovery break", running: "Step away from the screen for a bit" }
-    };
-    const pomoClock = document.getElementById("pomo-clock");
-    const pomoStatus = document.getElementById("pomo-status");
-    const pomoFill = document.getElementById("pomo-fill");
-    const pomoToggle = document.getElementById("pomo-toggle-btn");
-    const pomoSessionsEl = document.getElementById("pomo-sessions");
-
-    const loadPomoSessions = () => {
-      try { return Math.max(0, Number(localStorage.getItem("noteshub-focus-sessions") || "0")); } catch (e) { return 0; }
-    };
-    const savePomoSessions = (n) => {
-      try { localStorage.setItem("noteshub-focus-sessions", String(n)); } catch (e) {}
-    };
-    const renderPomo = () => {
-      const cfg = POMO_MODES[state.pomodoroMode] || POMO_MODES.focus;
-      const total = cfg.mins * 60;
-      const left = Math.max(0, state.pomodoroLeft);
-      const mm = String(Math.floor(left / 60)).padStart(2, "0");
-      const ss = String(left % 60).padStart(2, "0");
-      if (pomoClock) pomoClock.textContent = `${mm}:${ss}`;
-      if (pomoFill) pomoFill.style.width = `${Math.min(100, Math.round(((total - left) / total) * 100))}%`;
-      if (pomoToggle) pomoToggle.textContent = state.pomodoroRunning ? "Pause" : (left === total ? (state.pomodoroMode === "focus" ? "Start Focus" : "Start Break") : "Resume");
-      if (pomoStatus) pomoStatus.textContent = left === 0 ? (state.pomodoroMode === "focus" ? "Session complete — take a break!" : "Break over — ready to focus!") : (state.pomodoroRunning ? cfg.running : cfg.label);
-      if (pomoSessionsEl) {
-        const sc = loadPomoSessions();
-        pomoSessionsEl.textContent = `${sc} session${sc === 1 ? "" : "s"} done`;
-      }
-    };
-    const stopPomo = () => {
-      if (state.pomodoroTimer) { window.clearInterval(state.pomodoroTimer); state.pomodoroTimer = null; }
-      state.pomodoroRunning = false;
-    };
-    renderPomo();
-
-    app.querySelectorAll("[data-pomo-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        stopPomo();
-        state.pomodoroMode = btn.getAttribute("data-pomo-mode") || "focus";
-        state.pomodoroLeft = (POMO_MODES[state.pomodoroMode]?.mins || 25) * 60;
-        app.querySelectorAll("[data-pomo-mode]").forEach((b) => b.classList.toggle("is-active", b === btn));
-        renderPomo();
-      });
-    });
-
-    pomoToggle?.addEventListener("click", () => {
-      if (state.pomodoroRunning) {
-        stopPomo();
-        renderPomo();
-        return;
-      }
-      if (state.pomodoroLeft <= 0) {
-        state.pomodoroLeft = (POMO_MODES[state.pomodoroMode]?.mins || 25) * 60;
-      }
-      state.pomodoroRunning = true;
-      renderPomo();
-      state.pomodoroTimer = window.setInterval(() => {
-        state.pomodoroLeft -= 1;
-        if (state.pomodoroLeft <= 0) {
-          state.pomodoroLeft = 0;
-          stopPomo();
-          if (state.pomodoroMode === "focus") savePomoSessions(loadPomoSessions() + 1);
-        }
-        renderPomo();
-      }, 1000);
-    });
-
-    document.getElementById("pomo-reset-btn")?.addEventListener("click", () => {
-      stopPomo();
-      state.pomodoroLeft = (POMO_MODES[state.pomodoroMode]?.mins || 25) * 60;
-      renderPomo();
-    });
-
-    function bindPeekCopy() {
-      const copyBtn = document.getElementById("copy-code-btn");
-      if (!copyBtn) return;
-      copyBtn.addEventListener("click", async () => {
-        const peek = BRANCH_PEEK[state.peekDept] || BRANCH_PEEK.cse;
-        try { await navigator.clipboard.writeText(peek.code); copyBtn.textContent = "Copied!"; window.setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400); } catch (e) { copyBtn.textContent = "Select text"; }
       });
     }
-    bindPeekCopy();
 
-    const peekMount = document.getElementById("peek-cards-mount");
-    const peekLink = document.getElementById("peek-dept-link");
-    app.querySelectorAll("[data-peek-dept]").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const deptId = chip.getAttribute("data-peek-dept");
-        state.peekDept = deptId;
-        app.querySelectorAll("[data-peek-dept]").forEach((c) => {
-          const act = c.getAttribute("data-peek-dept") === deptId;
-          c.classList.toggle("is-active", act);
-          c.setAttribute("aria-pressed", String(act));
-        });
-        if (peekMount) { peekMount.innerHTML = buildPeekCards(deptId); bindPeekCopy(); }
-        if (peekLink) {
-          const d = getDept(deptId) || DEPARTMENTS[0];
-          peekLink.href = `#/dept/${d.id}`;
-          peekLink.textContent = `Explore ${d.short} →`;
-        }
-      });
+    document.getElementById("share-yours-placeholder")?.addEventListener("click", () => {
+      const note = document.getElementById("share-yours-status");
+      if (!note) return;
+      note.textContent = "Note submission is coming soon — functionality will be connected later.";
+      note.hidden = false;
     });
 
     app.querySelectorAll("[data-hero-scroll]").forEach((link) => {
@@ -1135,7 +782,7 @@
       const kept = all.filter((s) => !term || s.name.toLowerCase().includes(term) || (s.code || "").toLowerCase().includes(term));
       if (!kept.length) return `<div class="empty-state" style="grid-column: 1 / -1;"><h2 class="empty-state-title">${all.length ? "No matching subjects" : `No subjects in ${esc(dept.short)} S${sem} yet`}</h2><p class="empty-state-text">Add subjects inside <code>js/data.js</code>.</p></div>`;
       return kept.map((s) => `<a href="#/dept/${esc(dept.id)}/sem/${sem}/${esc(s.id)}" class="card card-interactive">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;"><div class="card-icon">${icon("book-open", 20)}</div><span class="badge">${esc(s.code)}</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px;"><div class="card-icon">${icon("book-open", 20)}</div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${subjectHasContent(s) ? "" : `<span class="badge">Coming soon</span>`}<span class="badge">${esc(s.code)}</span></div></div>
         <h2 style="font-size: 1.15rem; font-weight: 700;">${esc(s.name)}</h2>
         <p class="card-muted" style="margin-top: 8px; font-size: 0.86rem; flex: 1;">${esc(s.description)}</p>
         <div style="margin-top: 14px; font-size: 0.82rem; font-weight: 600;">${RESOURCES_META.length} resources →</div>
@@ -1159,17 +806,12 @@
     const sub = getSubject(deptId, sem, subjectId);
     if (!dept || !sub) return renderNotFound(app, `Subject "${subjectId}" not found.`);
     recordLastViewed(sub);
-    const key = `${sub.dept}/${sub.sem}/${sub.id}`;
-    const pinned = isSaved(key);
     const base = `#/dept/${dept.id}/sem/${sem}/${sub.id}`;
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: dept.short, href: `#/dept/${dept.id}` }, { label: `S${sem}`, href: `#/dept/${dept.id}/sem/${sem}` }, { label: sub.shortName || sub.name }])}
       <div class="page-banner">
         <div><span class="badge">${esc(sub.code)} · ${esc(dept.short)} S${sem}</span><h1 class="page-banner-title" style="margin-top: 10px;">${esc(sub.name)}</h1><p class="page-banner-desc">${esc(sub.description)}</p></div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <button type="button" class="btn btn-sm${pinned ? " btn-primary" : ""}" id="dash-pin-btn">${icon("star", 14)} ${pinned ? "Saved" : "Save subject"}</button>
-          ${sampleBadge(sub.isSample)}
-        </div>
+        ${sampleBadge(sub.isSample)}
       </div>
       <div class="grid-4">${RESOURCES_META.map((r) => `<a href="${base}/${esc(r.slug)}" class="card card-interactive">
         <div class="card-icon" style="width: 48px; height: 48px; margin-bottom: 14px;">${icon(r.icon, 24)}</div>
@@ -1177,12 +819,6 @@
         <p class="card-muted" style="margin-top: 8px; font-size: 0.84rem; flex: 1;">${esc(r.description)}</p>
       </a>`).join("")}</div>
     </div></section>`;
-    document.getElementById("dash-pin-btn")?.addEventListener("click", (e) => {
-      const now = toggleSaved(key);
-      const b = e.currentTarget;
-      b.classList.toggle("btn-primary", now);
-      b.innerHTML = `${icon("star", 14)} ${now ? "Saved" : "Save subject"}`;
-    });
   }
 
   function renderResourcePage(app, deptId, semRaw, subjectId, slug) {
@@ -1274,22 +910,27 @@
     const totalD = new Date(state.calYear, state.calMonth + 1, 0).getDate();
     const prevD = new Date(state.calYear, state.calMonth, 0).getDate();
     const today = isoDate(new Date());
+    const realEvents = EVENTS.filter((e) => e.isSample === false);
     const byDate = {};
-    EVENTS.forEach((e) => { (byDate[e.date] = byDate[e.date] || []).push(e); });
+    let monthCount = 0;
+    realEvents.forEach((e) => { (byDate[e.date] = byDate[e.date] || []).push(e); });
 
     const cells = [];
     for (let i = startW - 1; i >= 0; i--) cells.push(`<div class="calendar-day is-outside"><span class="calendar-day-num">${prevD - i}</span></div>`);
     for (let d = 1; d <= totalD; d++) {
       const ds = `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       const evs = byDate[ds] || [];
+      monthCount += evs.length;
       cells.push(`<div class="calendar-day${ds === today ? " is-today" : ""}" title="${esc(evs.map((e) => e.title).join(", "))}"><span class="calendar-day-num">${d}</span>${evs.map((e) => `<span class="cal-dot-pill ${esc(e.type)}">${esc(e.title)}</span>`).join("")}</div>`);
     }
     for (let d = 1; d <= (7 - (cells.length % 7)) % 7; d++) cells.push(`<div class="calendar-day is-outside"><span class="calendar-day-num">${d}</span></div>`);
-    const sorted = [...EVENTS].sort((a, b) => a.date.localeCompare(b.date));
+    const sorted = [...realEvents].sort((a, b) => a.date.localeCompare(b.date));
+    const examAcademic = sorted.filter((e) => e.type !== "holiday");
+    const holidays = sorted.filter((e) => e.type === "holiday");
 
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Calendar" }])}
-      <div class="page-banner"><div><span class="badge">Synced with Exam Countdown</span><h1 class="page-banner-title" style="margin-top: 10px;">Academic Calendar</h1></div>${sampleBadge(true)}</div>
+      <div class="page-banner"><div><h1 class="page-banner-title">Academic Calendar</h1><p class="page-banner-desc">Official dates and holidays. Add confirmed university dates in <code>js/data.js</code>.</p></div></div>
       <div class="calendar-layout">
         <div class="card">
           <div class="calendar-header">
@@ -1299,10 +940,11 @@
           </div>
           <div class="calendar-weekdays">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((w) => `<div class="calendar-weekday">${w}</div>`).join("")}</div>
           <div class="calendar-days">${cells.join("")}</div>
+          ${monthCount === 0 ? `<div class="empty-state" style="margin-top: 16px; padding: 20px;"><p class="empty-state-title" style="font-size: 0.98rem;">No events in ${months[state.calMonth]} ${state.calYear}</p><p class="empty-state-text" style="margin-bottom: 0; font-size: 0.84rem;">Confirmed dates added to <code>js/data.js</code> with <code>isSample: false</code> will appear here.</p></div>` : ""}
         </div>
         <div style="display: grid; gap: 16px;">
-          <div class="card"><h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;">Exams &amp; Academic</h3>${sorted.filter((e) => e.type !== "holiday").map((e) => `<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="card-muted" style="font-size: 0.78rem;">${esc(e.date)}</div></div>${sampleBadge(e.isSample)}</div>`).join("")}</div>
-          <div class="card"><h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;">Holidays</h3>${sorted.filter((e) => e.type === "holiday").map((e) => `<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="card-muted" style="font-size: 0.78rem;">${esc(e.date)}</div></div>${sampleBadge(e.isSample)}</div>`).join("")}</div>
+          <div class="card"><h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;">Exams &amp; Academic</h3>${examAcademic.length ? examAcademic.map((e) => `<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="card-muted" style="font-size: 0.78rem;">${esc(e.date)}</div></div></div>`).join("") : `<p class="card-muted" style="font-size: 0.86rem;">No confirmed exams or academic dates yet.</p>`}</div>
+          <div class="card"><h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;">Holidays</h3>${holidays.length ? holidays.map((e) => `<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="card-muted" style="font-size: 0.78rem;">${esc(e.date)}</div></div></div>`).join("") : `<p class="card-muted" style="font-size: 0.86rem;">No holidays listed yet.</p>`}</div>
         </div>
       </div>
     </div></section>`;
@@ -1323,6 +965,17 @@
   function renderFormPage(app, mode) {
     const isContact = mode === "contact";
     const title = isContact ? "Contact" : "Feedback";
+    if (!hasContactEmail()) {
+      app.innerHTML = `<section class="page-section"><div class="container">
+        ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: title }])}
+        <div class="empty-state" style="padding: 48px 24px;">
+          <h1 class="page-banner-title">${title} unavailable</h1>
+          <p class="empty-state-text" style="margin-top: 8px;">No contact email has been configured yet. Set a real address for <code>SITE.contactEmail</code> in <code>js/data.js</code> to enable ${title.toLowerCase()}.</p>
+          <a href="#/" class="btn btn-primary">Go Home</a>
+        </div>
+      </div></section>`;
+      return;
+    }
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: title }])}
       <div class="page-banner"><div><span class="badge">Static · mailto</span><h1 class="page-banner-title" style="margin-top: 10px;">${title}</h1></div></div>
@@ -1385,13 +1038,14 @@
     const add = (title, items) => { const k = items.filter((it) => matchesFilter(it, state.searchFilter)).slice(0, 8); if (k.length) groups.push({ title, items: k }); };
 
     add("Departments", DEPARTMENTS.filter((d) => hit(`${d.short} ${d.name} ${d.description}`.toLowerCase())).map((d) => ({ title: `${d.short} — ${d.name}`, sub: "Semesters 1–8", href: `#/dept/${d.id}`, dept: d.id })));
-    add("Subjects", SUBJECTS.filter((s) => hit(`${s.name} ${s.code} ${s.dept} sem ${s.sem} s${s.sem} ${s.description}`.toLowerCase())).map((s) => ({ title: `${s.name} (${s.code})`, sub: `${s.dept.toUpperCase()} · S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}`, dept: s.dept, sem: s.sem })));
+    add("Subjects", SUBJECTS.filter((s) => hit(`${s.name} ${s.code} ${s.dept} ${getDeptShort(s.dept)} sem ${s.sem} s${s.sem} ${s.description}`.toLowerCase())).map((s) => ({ title: `${s.name} (${s.code})`, sub: `${getDeptShort(s.dept)} · S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}`, dept: s.dept, sem: s.sem })));
 
     const mods = [], papers = [], vids = [];
     SUBJECTS.forEach((s) => {
-      const pre = `${s.name} ${s.id} ${s.code} ${s.dept} sem ${s.sem} s${s.sem}`.toLowerCase();
+      const ds = getDeptShort(s.dept);
+      const pre = `${s.name} ${s.id} ${s.code} ${s.dept} ${ds} sem ${s.sem} s${s.sem}`.toLowerCase();
       (s.modules || []).forEach((m) => { if (hit(`${pre} module ${m.no} unit ${m.no} ${m.title} notes`.toLowerCase())) mods.push({ title: `Module ${m.no}: ${m.title}`, sub: `${s.name} · Notes`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/notes`, dept: s.dept, sem: s.sem, kind: "notes" }); });
-      ["pyq", "model", "series"].forEach((kind) => (s[kind] || []).forEach((p) => { if (hit(`${pre} ${p.title} ${kind} ${p.year || ""}`.toLowerCase())) papers.push({ title: `${p.title} — ${s.shortName || s.name}`, sub: `${kind.toUpperCase()} · ${s.dept.toUpperCase()} S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/${kind}`, dept: s.dept, sem: s.sem, kind }); }));
+      ["pyq", "model", "series"].forEach((kind) => (s[kind] || []).forEach((p) => { if (hit(`${pre} ${p.title} ${kind} ${p.year || ""}`.toLowerCase())) papers.push({ title: `${p.title} — ${s.shortName || s.name}`, sub: `${kind.toUpperCase()} · ${ds} S${s.sem}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/${kind}`, dept: s.dept, sem: s.sem, kind }); }));
       (s.videos || []).forEach((v) => { if (hit(`${pre} ${v.title} ${v.channel} video youtube`.toLowerCase())) vids.push({ title: v.title, sub: `${v.channel} · ${s.shortName || s.name}`, href: `#/dept/${s.dept}/sem/${s.sem}/${s.id}/youtube`, dept: s.dept, sem: s.sem, kind: "youtube" }); });
     });
     add("Notes & Modules", mods);
@@ -1502,11 +1156,10 @@
     document.querySelectorAll(".modal-backdrop").forEach((bd) => bd.addEventListener("click", (e) => { if (e.target === bd) closeModal(bd.id); }));
 
     document.addEventListener("keydown", (e) => {
-      const sm = document.getElementById("search-modal"), pm = document.getElementById("pdf-modal"), km = document.getElementById("picker-modal"), svm = document.getElementById("saved-modal");
+      const sm = document.getElementById("search-modal"), pm = document.getElementById("pdf-modal"), km = document.getElementById("picker-modal");
       if (e.key === "Escape") {
         if (pm && !pm.hidden) return closeModal("pdf-modal");
         if (km && !km.hidden) return closeModal("picker-modal");
-        if (svm && !svm.hidden) return closeModal("saved-modal");
         if (sm && !sm.hidden) return closeModal("search-modal");
       }
       if (sm && !sm.hidden) {
@@ -1564,8 +1217,8 @@
 
     if (!segs.length) { document.title = `${SITE.name} — KTU 2024 Scheme`; renderHome(app); }
     else if (segs[0] === "departments" && segs.length === 1) { document.title = `Departments · ${SITE.name}`; renderDepartmentsPage(app); }
-    else if (segs[0] === "dept" && segs.length === 2) { document.title = `${segs[1].toUpperCase()} · ${SITE.name}`; renderDepartmentPage(app, segs[1]); }
-    else if (segs[0] === "dept" && segs[2] === "sem" && segs.length === 4) { document.title = `${segs[1].toUpperCase()} S${segs[3]} · ${SITE.name}`; renderSemesterPage(app, segs[1], segs[3]); }
+    else if (segs[0] === "dept" && segs.length === 2) { document.title = `${getDeptShort(segs[1])} · ${SITE.name}`; renderDepartmentPage(app, segs[1]); }
+    else if (segs[0] === "dept" && segs[2] === "sem" && segs.length === 4) { document.title = `${getDeptShort(segs[1])} S${segs[3]} · ${SITE.name}`; renderSemesterPage(app, segs[1], segs[3]); }
     else if (segs[0] === "dept" && segs[2] === "sem" && segs.length === 5) { document.title = `${segs[4].toUpperCase()} · ${SITE.name}`; renderSubjectDashboard(app, segs[1], segs[3], segs[4]); }
     else if (segs[0] === "dept" && segs[2] === "sem" && segs.length === 6) { document.title = `${segs[4].toUpperCase()} · ${segs[5].toUpperCase()} · ${SITE.name}`; renderResourcePage(app, segs[1], segs[3], segs[4], segs[5]); }
     else if (segs[0] === "calendar" && segs.length === 1) { document.title = `Calendar · ${SITE.name}`; renderCalendarPage(app); }
