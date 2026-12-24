@@ -35,8 +35,8 @@ const QUOTES = [
 /* Primary Navigation */
 const NAV_LINKS = [
   { label: "Home", href: "#/", key: "home" },
-  { label: "Semesters", href: "#/dept/cse", key: "semesters" },
-  { label: "Syllabus", href: "#/dept/cse/sem/5/pccst501/syllabus", key: "syllabus" },
+  { label: "Semesters", href: "#/departments", key: "semesters" },
+  { label: "Syllabus", href: "#/syllabus", key: "syllabus" },
   { label: "Departments", href: "#/departments", key: "departments" },
   { label: "Calendar", href: "#/calendar", key: "calendar" },
   { label: "About", href: "#/about", key: "about" }
@@ -7953,10 +7953,115 @@ const SUBJECTS = [
   }
 ];
 
-/* Academic Calendar Events (non-sample entries only) */
+/* Official KTU Academic Calendar Metadata (B.Tech Even Semester 2026–27) */
+const CALENDAR_META = {
+  university: "APJ Abdul Kalam Technological University",
+  orderNo: "U.O.No. 3194/2026/KTU",
+  fileRef: "KTU/ASST3(ACADEMIC)/5074/2023",
+  orderDate: "2026-12-19",
+  orderDateLabel: "19.12.2026",
+  signatory: "Dr. Suneesh S S, Dean (Academic)",
+  coverage: "Even Semester 2026–27 · B.Tech S2, S4, S6 & S8 (Dec 2026 – Jun 2027)",
+  defaultYear: 2026,
+  defaultMonth: 11,
+  months: [
+    { year: 2026, month: 11, label: "Dec 26" },
+    { year: 2027, month: 0, label: "Jan 27" },
+    { year: 2027, month: 1, label: "Feb 27" },
+    { year: 2027, month: 2, label: "Mar 27" },
+    { year: 2027, month: 3, label: "Apr 27" },
+    { year: 2027, month: 4, label: "May 27" },
+    { year: 2027, month: 5, label: "Jun 27" }
+  ],
+  instructionalDays: {
+    S8: 88,
+    S6: 83,
+    S4: 83,
+    S2: 70
+  },
+  officialNote: "In the event that holidays are declared by the district collector or the state government, the institutions are required to reschedule the lost instructional days within the same semester, including Saturdays, to ensure the timely completion of the syllabus.",
+  pdfNotes: [
+    "B.Tech S2 End Semester Examinations: the Apr 30, 2027 grid cell in the PDF erroneously repeats the exam line under Class End; May 12, 2027 (confirmed in both the May 2027 grid and summary table #22) is used here.",
+    "B.Tech S4 & S6 Internal Marks: the order summary table lists both Apr 16 (#31) and Apr 21 (#34), 2027; both entries are included as published."
+  ]
+};
+
+/* Academic Calendar Events (Official B.Tech S2, S4, S6 & S8 — AY 2026–27 Even Sem) */
 const EVENTS = [
-  { date: "2027-01-26", type: "holiday", title: "Republic Day", isSample: false },
-  { date: "2027-05-01", type: "holiday", title: "May Day", isSample: false }
+  /* Shared Holidays & Non-Instructional Spans */
+  { date: "2026-12-19", endDate: "2026-12-27", type: "holiday", title: "Christmas Vacation", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-02", type: "holiday", title: "Mannam Jayanthi", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-25", endDate: "2027-01-29", type: "academic", title: "CV Camp (Non-instructional days, excl. Jan 26)", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-26", type: "holiday", title: "Republic Day", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-03-06", type: "holiday", title: "Maha Shivaratri", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-03-10", type: "holiday", title: "Id-ul-Fitr (Ramzan)*", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-03-25", type: "holiday", title: "Maundy Thursday", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-03-26", type: "holiday", title: "Good Friday", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-04-14", type: "holiday", title: "Dr. B.R. Ambedkar Jayanti", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-04-15", type: "holiday", title: "Vishu", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-05-01", type: "holiday", title: "May Day", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-05-17", type: "holiday", title: "Bakrid", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+  { date: "2027-06-15", type: "holiday", title: "Muharam", sems: ["S2", "S4", "S6", "S8"], isSample: false },
+
+  /* B.Tech S4, S6 & S8 (Pages 2–4) */
+  { date: "2026-12-07", type: "academic", title: "Commencement of B.Tech S8 classes", sems: ["S8"], milestone: "start", isSample: false },
+  { date: "2026-12-14", type: "academic", title: "Commencement of B.Tech S4 & S6 classes", sems: ["S4", "S6"], milestone: "start", isSample: false },
+  { date: "2026-12-16", type: "academic", title: "Semester Enrollment begins (S4, S6 & S8)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2026-12-28", type: "academic", title: "Reopening of colleges after Christmas vacation", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2026-12-29", type: "academic", title: "Semester Enrollment ends (S4, S6 & S8)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2026-12-30", type: "academic", title: "Course Selection and Mapping begins (R, H & M)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-01", type: "academic", title: "Last date for First Advisory Meeting", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-05", type: "academic", title: "Course Selection and Mapping ends (R, H & M)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-08", type: "academic", title: "Last date for corrections related to Course Selection & Mapping", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-11", type: "academic", title: "Exam Registration begins (R, H & M)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-01-18", type: "academic", title: "Exam Registration ends (R, H & M)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-02-02", type: "exam", title: "First Series Test to be completed (S8 · R, H & M)", sems: ["S8"], milestone: "series1", isSample: false },
+  { date: "2027-02-09", type: "exam", title: "First Series Test to be completed (S4 & S6 · R, H & M)", sems: ["S4", "S6"], milestone: "series1", isSample: false },
+  { date: "2027-02-12", type: "academic", title: "Last date for First Internal Audit (College-level IQAC)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-02-15", type: "academic", title: "Last date for Second Advisory Meeting", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-02-23", type: "academic", title: "KTU Midterm Survey — Syllabus Coverage", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-02-25", type: "academic", title: "Exam Registration — Last date for College-level submission", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-03-16", type: "exam", title: "Second Series Test to be completed (S8)", sems: ["S8"], milestone: "series2", isSample: false },
+  { date: "2027-03-23", type: "exam", title: "Second Series Test to be completed (S4 & S6 · R, H & M)", sems: ["S4", "S6"], milestone: "series2", isSample: false },
+  { date: "2027-03-29", type: "academic", title: "Honours & Minor Mini Project Evaluation to be completed (S8)", sems: ["S8"], isSample: false },
+  { date: "2027-03-30", type: "academic", title: "KTU Survey 2 — Syllabus Coverage", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-03-31", type: "academic", title: "End Semester Students Feedback (Mandatory)", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-04-02", type: "academic", title: "Class Ends & Publish Attendance / IA Marks (S8)", sems: ["S8"], milestone: "classEnd", isSample: false },
+  { date: "2027-04-05", type: "academic", title: "Last date for Entering Attendance (S8 · R, H & M)", sems: ["S8"], isSample: false },
+  { date: "2027-04-07", type: "academic", title: "S6 Mini Project Evaluation to be completed", sems: ["S6"], isSample: false },
+  { date: "2027-04-08", type: "academic", title: "Last date for Entering Internals (S8)", sems: ["S8"], isSample: false },
+  { date: "2027-04-09", type: "academic", title: "Class Ends & Publish Attendance / IA Marks (S4 & S6)", sems: ["S4", "S6"], milestone: "classEnd", isSample: false },
+  { date: "2027-04-12", type: "academic", title: "Last date for Entering Attendance on KTU Portal (S4 & S6)", sems: ["S4", "S6"], isSample: false },
+  { date: "2027-04-16", type: "academic", title: "Last date for Entering Internals on KTU Portal (S4 & S6)", sems: ["S4", "S6"], isSample: false },
+  { date: "2027-04-19", type: "exam", title: "Commencement of End Semester Examinations (B.Tech S8)", sems: ["S8"], milestone: "ese", isSample: false },
+  { date: "2027-04-19", type: "exam", title: "Commencement of Lab Examinations (B.Tech S4 & S6)", sems: ["S4", "S6"], isSample: false },
+  { date: "2027-04-21", type: "academic", title: "Last date for Entering Internal Marks on KTU Portal (S4 & S6 · per table #34)", sems: ["S4", "S6"], isSample: false },
+  { date: "2027-04-29", type: "academic", title: "Commencement of University Valuation Camp", sems: ["S4", "S6", "S8"], isSample: false },
+  { date: "2027-05-03", type: "exam", title: "Commencement of End Semester Examinations (B.Tech S6)", sems: ["S6"], milestone: "ese", isSample: false },
+  { date: "2027-05-04", type: "exam", title: "Commencement of End Semester Examinations (B.Tech S4)", sems: ["S4"], milestone: "ese", isSample: false },
+
+  /* B.Tech S2 (Pages 5–7) */
+  { date: "2027-01-11", type: "academic", title: "Commencement of B.Tech S2 Classes", sems: ["S2"], milestone: "start", isSample: false },
+  { date: "2027-01-12", type: "academic", title: "Semester Enrollment begins (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-01-18", type: "academic", title: "Semester Enrollment ends (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-01-19", type: "academic", title: "Course Selection and Mapping begins (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-02-01", type: "academic", title: "Last date for First Advisory Meeting (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-02-02", type: "academic", title: "Course Selection and Mapping ends (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-02-08", type: "academic", title: "Last date for corrections related to Course Selection & Mapping (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-03-03", type: "exam", title: "First Series Test to be completed (S2)", sems: ["S2"], milestone: "series1", isSample: false },
+  { date: "2027-03-05", type: "academic", title: "Exam Registration begins (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-03-16", type: "academic", title: "Last date for Second Advisory Meeting (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-03-18", type: "academic", title: "Exam Registration ends (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-03-19", type: "academic", title: "KTU Midterm Survey — Syllabus Coverage (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-03-23", type: "academic", title: "B.Tech S2 Exam Registration — Last date for College-level Submission", sems: ["S2"], isSample: false },
+  { date: "2027-04-07", type: "academic", title: "KTU Survey 2 — Syllabus Coverage (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-04-19", type: "exam", title: "Second Series Test to be completed (S2)", sems: ["S2"], milestone: "series2", isSample: false },
+  { date: "2027-04-20", type: "academic", title: "End Semester Students Feedback (Mandatory · S2)", sems: ["S2"], isSample: false },
+  { date: "2027-04-30", type: "academic", title: "Class Ends & Publish Attendance / IA Marks (S2)", sems: ["S2"], milestone: "classEnd", isSample: false },
+  { date: "2027-05-03", type: "academic", title: "Last date for Entering Attendance on KTU Portal (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-05-06", type: "academic", title: "Last date for Entering Internal Marks on KTU Portal (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-05-10", type: "academic", title: "Last date for Entering Attendance & Internal Marks without Fine (S2)", sems: ["S2"], isSample: false },
+  { date: "2027-05-12", type: "exam", title: "Commencement of End Semester Examinations (B.Tech S2)", sems: ["S2"], milestone: "ese", isSample: false }
 ];
 
 /* Information pages */

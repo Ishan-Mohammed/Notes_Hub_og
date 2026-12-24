@@ -15,8 +15,13 @@
     quoteTimer: null,
     searchFilter: "all",
     searchSelectedIdx: -1,
-    calYear: new Date().getFullYear(),
-    calMonth: new Date().getMonth(),
+    calYear: (new Date() >= new Date(2026, 11, 1) && new Date() <= new Date(2027, 5, 30)) ? new Date().getFullYear() : 2026,
+    calMonth: (new Date() >= new Date(2026, 11, 1) && new Date() <= new Date(2027, 5, 30)) ? new Date().getMonth() : 11,
+    calSem: "all",
+    calTab: "month",
+    calSelectedDate: (new Date() >= new Date(2026, 11, 1) && new Date() <= new Date(2027, 5, 30))
+      ? `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`
+      : "2026-12-07",
     importantFilter: "all",
     pickerResource: "notes",
     lastFocused: null,
@@ -249,9 +254,9 @@
 
     function isActive(link) {
       if (link.key === "home") return h === "#/" || h === "" || h === "#";
-      if (link.key === "syllabus") return h.endsWith("/syllabus");
-      if (link.key === "semesters") return h.startsWith("#/dept/cse/sem/") && !h.endsWith("/syllabus");
-      if (link.key === "departments") return h === "#/departments" || (h.startsWith("#/dept/") && !h.startsWith("#/dept/cse/sem/"));
+      if (link.key === "syllabus") return h === "#/syllabus" || h.startsWith("#/syllabus/") || h.endsWith("/syllabus");
+      if (link.key === "semesters") return h.startsWith("#/dept/") && h.includes("/sem/") && !h.endsWith("/syllabus");
+      if (link.key === "departments") return h === "#/departments" || (h.startsWith("#/dept/") && !h.includes("/sem/"));
       return h === link.href;
     }
 
@@ -501,40 +506,7 @@
             }).join("")}
           </div>
 
-          <div class="branch-bento-grid">
-            ${DEPARTMENTS.map((d) => {
-              const suitMap = { cse: "♠", ece: "♠", eee: "♥", me: "♥", aids: "♣", ecs: "♣" };
-              const suit = suitMap[d.id] || "♠";
-              const subs = SUBJECTS.filter((s) => s.dept === d.id);
-              const activeSems = new Set(subs.map((s) => Number(s.sem)));
-              return `<article class="branch-bento-card" data-branch="${esc(d.id)}">
-                <span class="branch-bento-edge" aria-hidden="true"></span>
-                <div class="branch-bento-face">
-                  <span class="branch-bento-spot" aria-hidden="true"></span>
-                  <span class="branch-bento-watermark" aria-hidden="true">${suit}</span>
-
-                  <div class="branch-bento-top">
-                    <span class="branch-seal">${icon(d.icon, 22)}</span>
-                    <span class="branch-code-pill">${esc(d.short)}</span>
-                  </div>
-
-                  <h3 class="branch-bento-title">
-                    <a href="#/dept/${esc(d.id)}" class="branch-bento-title-link">${esc(d.name)}</a>
-                  </h3>
-                  <p class="branch-bento-desc">${esc(d.description)}</p>
-
-                  <div class="branch-sem-strip" aria-label="${esc(d.short)} semesters">
-                    ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<a href="#/dept/${esc(d.id)}/sem/${n}" class="branch-sem-chip${activeSems.has(n) ? " has-subs" : ""}" title="${esc(d.short)} Semester ${n}">S${n}</a>`).join("")}
-                  </div>
-
-                  <div class="branch-bento-foot">
-                    <span class="branch-bento-meta">${subs.length} subject${subs.length === 1 ? "" : "s"} · 8 sems</span>
-                    <a href="#/dept/${esc(d.id)}" class="branch-bento-open">Open department <span class="branch-bento-arrow" aria-hidden="true">→</span></a>
-                  </div>
-                </div>
-              </article>`;
-            }).join("")}
-          </div>
+          ${buildBranchBentoGrid({ mode: "dept" })}
         </div>
       </section>
 
@@ -550,7 +522,16 @@
             ${hasContactEmail() ? `<a href="mailto:${encodeURIComponent(SITE.contactEmail)}?subject=${encodeURIComponent("Sharing Notes for Noteshub")}" class="btn btn-sm">Share yours</a>` : ""}
           </div>
           <div class="grid-4">
-            ${RESOURCES_META.map((r) => `
+            ${RESOURCES_META.map((r) => r.slug === "syllabus" ? `
+              <a href="#/syllabus" class="card card-interactive">
+                <div style="display: flex; width: 100%; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                  <div class="card-icon">${icon(r.icon, 20)}</div>
+                  <span class="badge">${esc(r.tag)}</span>
+                </div>
+                <h3 style="font-size: 1rem; font-weight: 700;">${esc(r.title)}</h3>
+                <p class="card-muted" style="margin-top: 6px; font-size: 0.82rem; font-weight: 300;">Pick your department first, then jump straight into any semester's syllabus.</p>
+              </a>
+            ` : `
               <button type="button" class="card card-interactive" data-open-picker="${esc(r.slug)}">
                 <div style="display: flex; width: 100%; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                   <div class="card-icon">${icon(r.icon, 20)}</div>
@@ -645,16 +626,7 @@
       </section>
     `;
 
-    if (!prefersReducedMotion()) {
-      app.querySelectorAll(".branch-bento-face").forEach((face) => {
-        face.addEventListener("pointermove", (e) => {
-          if (e.pointerType === "touch") return;
-          const r = face.getBoundingClientRect();
-          face.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
-          face.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
-        });
-      });
-    }
+    bindBentoSpotlight(app);
 
     document.getElementById("share-yours-placeholder")?.addEventListener("click", () => {
       const note = document.getElementById("share-yours-status");
@@ -785,21 +757,254 @@
     return { lead: words.join(" "), highlight };
   }
 
+  const BRANCH_SUITS = { cse: "♠", ece: "♠", eee: "♥", me: "♥", aids: "♣", ecs: "♣" };
+
+  function bindBentoSpotlight(root) {
+    if (prefersReducedMotion() || !root) return;
+    root.querySelectorAll(".branch-bento-face").forEach((face) => {
+      face.addEventListener("pointermove", (e) => {
+        if (e.pointerType === "touch") return;
+        const r = face.getBoundingClientRect();
+        face.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+        face.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+      });
+    });
+  }
+
+  function buildBranchBentoGrid(opts) {
+    const mode = (opts && opts.mode) || "dept";
+    const isSyllabus = mode === "syllabus";
+    return `<div class="branch-bento-grid">
+      ${DEPARTMENTS.map((d) => {
+        const suit = BRANCH_SUITS[d.id] || "♠";
+        const subs = SUBJECTS.filter((s) => s.dept === d.id);
+        const activeSems = new Set(subs.map((s) => Number(s.sem)));
+        const hasReal = subs.some((s) => !s.isSample);
+        const deptHref = isSyllabus ? `#/syllabus/${esc(d.id)}` : `#/dept/${esc(d.id)}`;
+        const ctaLabel = isSyllabus ? "Open syllabus" : "Open department";
+        return `<article class="branch-bento-card" data-branch="${esc(d.id)}">
+          <span class="branch-bento-edge" aria-hidden="true"></span>
+          <div class="branch-bento-face">
+            <span class="branch-bento-spot" aria-hidden="true"></span>
+            <span class="branch-bento-watermark" aria-hidden="true">${suit}</span>
+
+            <div class="branch-bento-top">
+              <span class="branch-seal">${icon(d.icon, 22)}</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${hasReal ? `<span class="branch-live-pill">KTU 2024</span>` : ""}
+                <span class="branch-code-pill">${esc(d.short)}</span>
+              </div>
+            </div>
+
+            <h3 class="branch-bento-title">
+              <a href="${deptHref}" class="branch-bento-title-link">${esc(d.name)}</a>
+            </h3>
+            <p class="branch-bento-desc">${esc(d.description)}</p>
+
+            <div class="branch-sem-strip" aria-label="${esc(d.short)} semesters">
+              ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+                const chipHref = isSyllabus ? `#/syllabus/${esc(d.id)}/sem/${n}` : `#/dept/${esc(d.id)}/sem/${n}`;
+                return `<a href="${chipHref}" class="branch-sem-chip${activeSems.has(n) ? " has-subs" : ""}" title="${esc(d.short)} Semester ${n}">${`S${n}`}</a>`;
+              }).join("")}
+            </div>
+
+            <div class="branch-bento-foot">
+              <span class="branch-bento-meta">${subs.length} subject${subs.length === 1 ? "" : "s"} · ${activeSems.size} active sem${activeSems.size === 1 ? "" : "s"}</span>
+              <a href="${deptHref}" class="branch-bento-open">${ctaLabel} <span class="branch-bento-arrow" aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </article>`;
+      }).join("")}
+    </div>`;
+  }
+
+  function buildDeptSwitcher(activeDeptId, mode) {
+    const isSyllabus = mode === "syllabus";
+    return `<div class="dept-switcher" role="navigation" aria-label="Switch department">
+      <span class="dept-switcher-label">Branch</span>
+      <div class="dept-switcher-pills">
+        ${DEPARTMENTS.map((d) => {
+          const href = isSyllabus ? `#/syllabus/${esc(d.id)}` : `#/dept/${esc(d.id)}`;
+          return `<a href="${href}" class="dept-switch-pill${d.id === activeDeptId ? " is-active" : ""}" data-branch="${esc(d.id)}">${esc(d.short)}</a>`;
+        }).join("")}
+      </div>
+    </div>`;
+  }
+
+  function buildSemPortalGrid(dept, mode) {
+    const isSyllabus = mode === "syllabus";
+    return `<div class="sem-portal-grid" data-branch="${esc(dept.id)}">
+      ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+        const semSubs = getSubjects(dept.id, n);
+        const labs = semSubs.filter((s) => (s.type || "").toLowerCase() === "lab" || (s.experiments?.length && !s.modules?.length)).length;
+        const theory = semSubs.length - labs;
+        const allSample = semSubs.length > 0 && semSubs.every((s) => s.isSample);
+        const href = isSyllabus ? `#/syllabus/${esc(dept.id)}/sem/${n}` : `#/dept/${esc(dept.id)}/sem/${n}`;
+        const summary = !semSubs.length
+          ? "No subjects listed yet"
+          : (labs > 0 ? `${theory} theory · ${labs} lab${labs === 1 ? "" : "s"}` : `${countLabel(semSubs)}`);
+        return `<a href="${href}" class="sem-portal-card${semSubs.length ? " has-subs" : " is-empty"}" data-branch="${esc(dept.id)}">
+          <div class="sem-portal-top">
+            <span class="sem-portal-badge">S${n}</span>
+            ${!semSubs.length ? `<span class="badge">Empty</span>` : (allSample ? `<span class="badge badge-sample">Sample</span>` : `<span class="branch-live-pill">${semSubs.length}</span>`)}
+          </div>
+          <h2 class="sem-portal-title">Semester ${n}</h2>
+          <p class="sem-portal-meta">${esc(summary)}</p>
+          <span class="sem-portal-cta">${isSyllabus ? "Open syllabus" : "Explore subjects"} <span aria-hidden="true">→</span></span>
+        </a>`;
+      }).join("")}
+    </div>`;
+  }
+
+  function buildSyllabusStepper(step, dept, sem) {
+    const s1Done = step > 1;
+    const s2Done = step > 2;
+    return `<nav class="syl-stepper" aria-label="Syllabus selection steps">
+      <a href="#/syllabus" class="syl-step${step === 1 ? " is-active" : ""}${s1Done ? " is-done" : ""}">
+        <span class="syl-step-num">${s1Done ? "✓" : "1"}</span>
+        <span class="syl-step-copy"><strong>Department</strong><small>${dept ? esc(dept.short) : "Choose branch"}</small></span>
+      </a>
+      <span class="syl-step-line${s1Done ? " is-done" : ""}" aria-hidden="true"></span>
+      ${dept
+        ? `<a href="#/syllabus/${esc(dept.id)}" class="syl-step${step === 2 ? " is-active" : ""}${s2Done ? " is-done" : ""}">
+            <span class="syl-step-num">${s2Done ? "✓" : "2"}</span>
+            <span class="syl-step-copy"><strong>Semester</strong><small>${sem ? `Semester ${sem}` : "Pick S1–S8"}</small></span>
+          </a>`
+        : `<span class="syl-step is-upcoming">
+            <span class="syl-step-num">2</span>
+            <span class="syl-step-copy"><strong>Semester</strong><small>Pick S1–S8</small></span>
+          </span>`}
+      <span class="syl-step-line${s2Done ? " is-done" : ""}" aria-hidden="true"></span>
+      <span class="syl-step${step === 3 ? " is-active" : " is-upcoming"}">
+        <span class="syl-step-num">3</span>
+        <span class="syl-step-copy"><strong>Syllabus</strong><small>${sem ? "Pick subject" : "Open modules"}</small></span>
+      </span>
+    </nav>`;
+  }
+
+  function renderSyllabusPage(app, deptId, semRaw) {
+    /* Step 1: Always ask for department first */
+    if (!deptId) {
+      const realDepts = DEPARTMENTS.filter((d) => SUBJECTS.some((s) => s.dept === d.id && !s.isSample));
+      app.innerHTML = `<section class="page-section"><div class="container">
+        ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Syllabus" }])}
+        <div class="page-banner">${buildBannerHead("SYLLABUS FINDER", "Choose your", "department", `First select your <span class="desc-token">branch</span> below, then pick your semester to open any subject's full syllabus or lab experiments.`, "token", [`${DEPARTMENTS.length} Departments`, `${SUBJECTS.length} Subjects`, `${realDepts.map((d) => d.short).join(" & ")} KTU 2024 Ready`])}</div>
+        ${buildSyllabusStepper(1, null, null)}
+        ${buildBranchBentoGrid({ mode: "syllabus" })}
+      </div></section>`;
+      bindBentoSpotlight(app);
+      return;
+    }
+
+    const dept = getDept(deptId);
+    if (!dept) return renderNotFound(app, `Department "${deptId}" not found.`);
+    const deptSubs = SUBJECTS.filter((s) => s.dept === dept.id);
+    const activeSemCount = new Set(deptSubs.map((s) => Number(s.sem))).size;
+
+    /* Step 2: Department chosen — pick semester */
+    if (semRaw == null) {
+      const parts = splitTitleHighlight(dept.name);
+      app.innerHTML = `<section class="page-section"><div class="container">
+        ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Syllabus", href: "#/syllabus" }, { label: dept.short }])}
+        ${buildDeptSwitcher(dept.id, "syllabus")}
+        <div class="page-banner dept-hero-banner" data-branch="${esc(dept.id)}">
+          <span class="branch-bento-watermark" aria-hidden="true">${BRANCH_SUITS[dept.id] || "♠"}</span>
+          ${buildBannerHead(`${dept.short} · SYLLABUS`, parts.lead, parts.highlight, `Now pick your <span class="desc-token">${esc(dept.short)} semester</span> below to view every course syllabus and lab manual.`, "token", [`${deptSubs.length} Subject${deptSubs.length === 1 ? "" : "s"}`, `${activeSemCount} Active Semester${activeSemCount === 1 ? "" : "s"}`])}
+          <span class="branch-seal dept-hero-seal">${icon(dept.icon, 28)}</span>
+        </div>
+        ${buildSyllabusStepper(2, dept, null)}
+        ${buildSemPortalGrid(dept, "syllabus")}
+      </div></section>`;
+      return;
+    }
+
+    /* Step 3: Department & Semester chosen — open any subject syllabus */
+    const sem = Number(semRaw);
+    if (!Number.isInteger(sem) || sem < 1 || sem > 8) return renderNotFound(app, "Invalid semester route.");
+    const all = getSubjects(dept.id, sem);
+    const types = [...new Set(all.map((s) => s.type).filter(Boolean))];
+    let activeType = "all";
+
+    const draw = (q) => {
+      const term = (q || "").trim().toLowerCase();
+      const kept = all.filter((s) => {
+        if (activeType !== "all" && s.type !== activeType) return false;
+        return !term || s.name.toLowerCase().includes(term) || (s.code || "").toLowerCase().includes(term) || (s.type || "").toLowerCase().includes(term);
+      });
+      if (!kept.length) {
+        return `<div class="empty-state" style="grid-column: 1 / -1;">
+          <h2 class="empty-state-title">${all.length ? "No matching subjects" : `No syllabus added for ${esc(dept.short)} S${sem} yet`}</h2>
+          <p class="empty-state-text">Pick another semester above or switch departments.</p>
+          <a href="#/syllabus/${esc(dept.id)}" class="btn btn-sm btn-primary">← Pick another semester</a>
+        </div>`;
+      }
+      return kept.map((s) => {
+        const isLab = (s.type || "").toLowerCase() === "lab" || (s.experiments?.length && !s.modules?.length);
+        const modCount = isLab ? (s.experiments?.length || 0) : (s.modules?.length || 0);
+        return `<a href="#/dept/${esc(dept.id)}/sem/${sem}/${esc(s.id)}/syllabus" class="card card-interactive syl-subject-card" data-branch="${esc(dept.id)}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:12px;">
+            <div class="card-icon">${icon(isLab ? "clipboard" : "list-checks", 20)}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+              ${s.isSample ? `<span class="badge badge-sample">Sample</span>` : ""}
+              <span class="badge">${esc(s.code)}</span>
+            </div>
+          </div>
+          <h2 style="font-size:1.08rem;font-weight:700;line-height:1.3;">${esc(s.name)}</h2>
+          <p class="card-muted" style="margin-top:8px;font-size:0.84rem;flex:1;">${modCount ? `${modCount} ${isLab ? "lab item" : "module"}${modCount === 1 ? "" : "s"}` : "Syllabus pending"}${s.credits != null && s.credits !== "" ? ` · ${esc(s.credits)} credits` : ""}</p>
+          <div style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.82rem;font-weight:700;">
+            <span>${esc(s.type || (isLab ? "Lab" : "Theory"))}</span>
+            <span>${isLab ? "Open Lab List →" : "Open Syllabus →"}</span>
+          </div>
+        </a>`;
+      }).join("");
+    };
+
+    app.innerHTML = `<section class="page-section"><div class="container">
+      ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Syllabus", href: "#/syllabus" }, { label: dept.short, href: `#/syllabus/${dept.id}` }, { label: `S${sem}` }])}
+      ${buildDeptSwitcher(dept.id, "syllabus")}
+      <div class="page-banner dept-hero-banner" data-branch="${esc(dept.id)}">
+        <span class="branch-bento-watermark" aria-hidden="true">${BRANCH_SUITS[dept.id] || "♠"}</span>
+        ${buildBannerHead(`${dept.short} · S${sem} SYLLABUS`, `${dept.short} Semester`, String(sem), `Open any subject below to jump directly into its <span class="desc-token">module syllabus</span> or lab experiments.`, "token", [`${all.length} Subject${all.length === 1 ? "" : "s"}`, ...(types.slice(0, 3).map((t) => `${all.filter((s) => s.type === t).length} ${esc(t)}`))])}
+        <a href="#/dept/${esc(dept.id)}/sem/${sem}" class="btn btn-sm">All S${sem} Resources →</a>
+      </div>
+      ${buildSyllabusStepper(3, dept, sem)}
+      <div class="filter-bar">
+        <div class="search-inline-wrap">${icon("search", 16)}<input id="syl-search" type="search" class="input-control" placeholder="Search ${esc(dept.short)} S${sem} syllabus..."></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<a href="#/syllabus/${esc(dept.id)}/sem/${n}" class="chip${n === sem ? " is-active" : ""}" style="min-width:44px;height:38px;">S${n}</a>`).join("")}</div>
+      </div>
+      ${types.length > 1 ? `<div class="filter-bar type-filter-bar" role="group" aria-label="Filter by course type" style="margin-top:-8px;">
+        <button type="button" class="chip is-active" style="height:34px;font-size:0.78rem;" data-syl-type="all">All (${all.length})</button>
+        ${types.map((t) => `<button type="button" class="chip" style="height:34px;font-size:0.78rem;" data-syl-type="${esc(t)}">${esc(t)}</button>`).join("")}
+      </div>` : ""}
+      <div class="grid-3 grid-swap-in" id="syl-grid">${draw("")}</div>
+    </div></section>`;
+
+    const searchEl = document.getElementById("syl-search");
+    const gridEl = document.getElementById("syl-grid");
+    const refreshGrid = () => {
+      gridEl.innerHTML = draw(searchEl?.value || "");
+      gridEl.classList.remove("grid-swap-in");
+      void gridEl.offsetWidth;
+      gridEl.classList.add("grid-swap-in");
+    };
+    searchEl?.addEventListener("input", () => { gridEl.innerHTML = draw(searchEl.value); });
+    app.querySelectorAll("[data-syl-type]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeType = btn.getAttribute("data-syl-type") || "all";
+        app.querySelectorAll("[data-syl-type]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        refreshGrid();
+      });
+    });
+  }
+
   function renderDepartmentsPage(app) {
     const allSample = SUBJECTS.every((s) => s.isSample);
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Departments" }])}
-      <div class="page-banner">${buildBannerHead("ALL BRANCHES", "Explore all", "departments", `Choose any branch to open <span class="desc-token">Semesters 1–8</span> and jump into real syllabus topics, labs, and study packs.`, "token", [`${DEPARTMENTS.length} Branches`, `${DEPARTMENTS.length * 8} Semesters`, `${SUBJECTS.length} Subjects`])}${sampleBadge(allSample)}</div>
-      <div class="grid-3">${DEPARTMENTS.map((d) => {
-        const dSubs = SUBJECTS.filter((s) => s.dept === d.id);
-        return `<a href="#/dept/${esc(d.id)}" class="card card-interactive">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;"><div class="card-icon">${icon(d.icon, 22)}</div><span class="badge">${esc(d.short)}</span></div>
-          <h2 style="font-size: 1.15rem; font-weight: 700;">${esc(d.name)}</h2>
-          <p class="card-muted" style="margin-top: 8px; font-size: 0.86rem; flex: 1;">${esc(d.description)}</p>
-          <div style="margin-top: 14px; font-size: 0.82rem; font-weight: 600;">${countLabel(dSubs)} →</div>
-        </a>`;
-      }).join("")}</div>
+      <div class="page-banner">${buildBannerHead("ALL BRANCHES", "Explore all", "departments", `Choose any branch to open its <span class="desc-token">Semesters 1–8</span> dashboard — complete with syllabus topics, labs, and study packs.`, "token", [`${DEPARTMENTS.length} Branches`, `${DEPARTMENTS.length * 8} Semesters`, `${SUBJECTS.length} Subjects`])}${sampleBadge(allSample)}</div>
+      ${buildBranchBentoGrid({ mode: "dept" })}
     </div></section>`;
+    bindBentoSpotlight(app);
   }
 
   function renderDepartmentPage(app, deptId) {
@@ -808,17 +1013,19 @@
     const parts = splitTitleHighlight(dept.name);
     const deptSubs = SUBJECTS.filter((s) => s.dept === dept.id);
     const activeSemCount = new Set(deptSubs.map((s) => Number(s.sem))).size;
+    const realCount = deptSubs.filter((s) => !s.isSample).length;
     app.innerHTML = `<section class="page-section"><div class="container">
       ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Departments", href: "#/departments" }, { label: dept.short }])}
-      <div class="page-banner">${buildBannerHead(`${dept.short} · SEMESTERS 1–8`, parts.lead, parts.highlight, `<strong class="desc-lead">${esc(dept.description)}</strong>`, "bar", [`${deptSubs.length} Subject${deptSubs.length === 1 ? "" : "s"}`, `${activeSemCount} Active Semester${activeSemCount === 1 ? "" : "s"}`, "8 Total"])}<div class="card-icon" style="width: 54px; height: 54px;">${icon(dept.icon, 26)}</div></div>
-      <div class="grid-4">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
-        const semSubs = getSubjects(dept.id, n);
-        return `<a href="#/dept/${esc(dept.id)}/sem/${n}" class="card card-interactive">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;"><div class="card-icon">${icon("layers", 20)}</div><span class="badge">S${n}</span></div>
-          <h2 style="font-size: 1.25rem; font-weight: 700;">Semester ${n}</h2>
-          <p class="card-muted" style="margin-top: 6px; font-size: 0.86rem;">${countLabel(semSubs)}</p>
-        </a>`;
-      }).join("")}</div>
+      ${buildDeptSwitcher(dept.id, "dept")}
+      <div class="page-banner dept-hero-banner" data-branch="${esc(dept.id)}">
+        <span class="branch-bento-watermark" aria-hidden="true">${BRANCH_SUITS[dept.id] || "♠"}</span>
+        ${buildBannerHead(`${dept.short} · SEMESTERS 1–8`, parts.lead, parts.highlight, `<strong class="desc-lead">${esc(dept.description)}</strong>`, "bar", [`${deptSubs.length} Subject${deptSubs.length === 1 ? "" : "s"}`, `${activeSemCount} Active Semester${activeSemCount === 1 ? "" : "s"}`, ...(realCount ? [`${realCount} KTU 2024 Official`] : ["Sample Preview"])])}
+        <div class="dept-hero-actions">
+          <span class="branch-seal dept-hero-seal">${icon(dept.icon, 28)}</span>
+          <a href="#/syllabus/${esc(dept.id)}" class="btn btn-sm">View ${esc(dept.short)} Syllabus →</a>
+        </div>
+      </div>
+      ${buildSemPortalGrid(dept, "dept")}
     </div></section>`;
   }
 
@@ -878,6 +1085,9 @@
         activeType = btn.getAttribute("data-type-filter") || "all";
         app.querySelectorAll("[data-type-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
         gridEl.innerHTML = draw(searchEl?.value || "");
+        gridEl.classList.remove("grid-swap-in");
+        void gridEl.offsetWidth;
+        gridEl.classList.add("grid-swap-in");
       });
     });
   }
@@ -1034,55 +1244,617 @@
     bindPdfButtons(app);
   }
 
-  function renderCalendarPage(app) {
+  function renderCalendarPage(app, isRerender) {
     const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    const startW = new Date(state.calYear, state.calMonth, 1).getDay();
+    const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const meta = typeof CALENDAR_META !== "undefined" ? CALENDAR_META : null;
+    const semOrder = ["S2", "S4", "S6", "S8"];
+
+    const parseIso = (ds) => {
+      const [y, m, d] = String(ds || "").split("-").map(Number);
+      return new Date(y || 2026, (m || 1) - 1, d || 1);
+    };
+    const fmtShort = (ds) => {
+      const dt = parseIso(ds);
+      return `${dt.getDate()} ${shortMonths[dt.getMonth()]}`;
+    };
+    const fmtFull = (ds) => {
+      const dt = parseIso(ds);
+      return `${weekdays[dt.getDay()]}, ${dt.getDate()} ${months[dt.getMonth()]} ${dt.getFullYear()}`;
+    };
+    const fmtRange = (ev) => ev.endDate && ev.endDate !== ev.date
+      ? `${fmtShort(ev.date)} – ${fmtShort(ev.endDate)}`
+      : `${fmtShort(ev.date)}`;
+    const daysFromToday = (ds) => {
+      const now = new Date();
+      const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const t1 = parseIso(ds).getTime();
+      return Math.round((t1 - t0) / 86400000);
+    };
+    const relLabel = (ds) => {
+      const diff = daysFromToday(ds);
+      if (diff === 0) return "Today";
+      if (diff === 1) return "Tomorrow";
+      if (diff > 1) return `In ${diff} days`;
+      return `${Math.abs(diff)}d ago`;
+    };
+    const eventMatchesSem = (ev, sem) => sem === "all" || !Array.isArray(ev.sems) || ev.sems.includes(sem);
+    const eventCoversDate = (ev, ds) => ev.date <= ds && ds <= (ev.endDate || ev.date);
+    const typeRank = (t) => t === "exam" ? 0 : (t === "holiday" ? 1 : 2);
+    const typeLabel = (t) => t === "exam" ? "Exam" : (t === "holiday" ? "Holiday" : "Academic");
+
+    /* Crisp short labels so calendar cells are readable without "..." clutter */
+    const shortLabel = (ev) => {
+      const t = ev.title;
+      if (/Reopening/i.test(t)) return "Reopens";
+      if (/^Christmas Vacation/i.test(t)) return "Christmas";
+      if (/Mannam/i.test(t)) return "Mannam";
+      if (/Republic Day/i.test(t)) return "Republic Day";
+      if (/CV Camp/i.test(t)) return "CV Camp";
+      if (/Maha Shivaratri/i.test(t)) return "Shivaratri";
+      if (/Id-ul-Fitr|Ramzan/i.test(t)) return "Ramzan";
+      if (/Maundy/i.test(t)) return "Maundy Thu";
+      if (/Good Friday/i.test(t)) return "Good Friday";
+      if (/Ambedkar/i.test(t)) return "Ambedkar";
+      if (/Vishu/i.test(t)) return "Vishu";
+      if (/May Day/i.test(t)) return "May Day";
+      if (/Bakrid/i.test(t)) return "Bakrid";
+      if (/Muharam/i.test(t)) return "Muharam";
+      if (/First Series/i.test(t)) return state.calSem === "all" ? `Series 1 · ${(ev.sems || []).join("/")}` : "Series 1";
+      if (/Second Series/i.test(t)) return state.calSem === "all" ? `Series 2 · ${(ev.sems || []).join("/")}` : "Series 2";
+      if (/End Semester Examinations/i.test(t)) return state.calSem === "all" ? `${(ev.sems || []).join("/")} Exam` : "End Sem Exam";
+      if (/Lab Examinations/i.test(t)) return "Lab Exams";
+      if (/Commencement of B\.Tech .*[Cc]lasses/i.test(t)) return state.calSem === "all" ? `${(ev.sems || []).join("/")} Starts` : "Classes Start";
+      if (/Class Ends/i.test(t)) return state.calSem === "all" ? `${(ev.sems || []).join("/")} Ends` : "Classes End";
+      if (/Reopening/i.test(t)) return "Reopens";
+      if (/Semester Enrollment begins/i.test(t)) return "Enroll Opens";
+      if (/Semester Enrollment ends/i.test(t)) return "Enroll Ends";
+      if (/Course Selection and Mapping begins/i.test(t)) return "Course Pick";
+      if (/Course Selection and Mapping ends/i.test(t)) return "Course Ends";
+      if (/corrections related to Course Selection/i.test(t)) return "Course Fix";
+      if (/Exam Registration begins/i.test(t)) return "Exam Reg";
+      if (/Exam Registration ends/i.test(t)) return "Reg Ends";
+      if (/College-level [Ss]ubmission/i.test(t)) return "Reg Submit";
+      if (/First Advisory/i.test(t)) return "Advisory 1";
+      if (/Second Advisory/i.test(t)) return "Advisory 2";
+      if (/First Internal Audit/i.test(t)) return "IQAC Audit";
+      if (/Midterm Survey/i.test(t)) return "Survey 1";
+      if (/Survey 2/i.test(t)) return "Survey 2";
+      if (/Feedback/i.test(t)) return "Feedback";
+      if (/Mini Project/i.test(t)) return "Mini Project";
+      if (/Entering Attendance & Internal Marks/i.test(t)) return "IA & Att. Due";
+      if (/Entering Attendance/i.test(t)) return "Att. Due";
+      if (/Entering Internal/i.test(t)) return "IA Marks Due";
+      if (/Valuation Camp/i.test(t)) return "Valuation";
+      return t.slice(0, 14);
+    };
+
+    /* Plain-English titles for lists & day details */
+    const friendlyTitle = (ev) => {
+      const t = ev.title;
+      const semTxt = (ev.sems || []).join(", ");
+      if (/Reopening/i.test(t)) return "Colleges Reopen After Vacation";
+      if (/^Christmas Vacation/i.test(t)) return "Christmas Vacation";
+      if (/CV Camp/i.test(t)) return "CV Camp — No Classes";
+      if (/Commencement of B\.Tech .*[Cc]lasses/i.test(t)) return `Classes Begin (${semTxt})`;
+      if (/Semester Enrollment begins/i.test(t)) return "Semester Enrollment Opens";
+      if (/Semester Enrollment ends/i.test(t)) return "Semester Enrollment Closes";
+      if (/Course Selection and Mapping begins/i.test(t)) return "Course Selection Opens";
+      if (/Course Selection and Mapping ends/i.test(t)) return "Course Selection Closes";
+      if (/corrections related to Course Selection/i.test(t)) return "Last Day to Fix Course Selection";
+      if (/Exam Registration begins/i.test(t)) return "Exam Registration Opens";
+      if (/Exam Registration ends/i.test(t)) return "Exam Registration Closes";
+      if (/College-level [Ss]ubmission/i.test(t)) return "Exam Reg. Submission (College)";
+      if (/First Advisory/i.test(t)) return "1st Advisory Meeting Deadline";
+      if (/Second Advisory/i.test(t)) return "2nd Advisory Meeting Deadline";
+      if (/First Internal Audit/i.test(t)) return "1st Internal Audit (IQAC)";
+      if (/Midterm Survey/i.test(t)) return "KTU Midterm Survey";
+      if (/Survey 2/i.test(t)) return "KTU Survey 2 (Syllabus)";
+      if (/Feedback/i.test(t)) return "Student Feedback (Mandatory)";
+      if (/First Series/i.test(t)) return `First Series Test Ends (${semTxt})`;
+      if (/Second Series/i.test(t)) return `Second Series Test Ends (${semTxt})`;
+      if (/Honours & Minor Mini Project/i.test(t)) return "Honours/Minor Mini Project Eval";
+      if (/S6 Mini Project/i.test(t)) return "S6 Mini Project Evaluation";
+      if (/Class Ends/i.test(t)) return `Classes End & IA Marks Out (${semTxt})`;
+      if (/Entering Attendance & Internal Marks/i.test(t)) return "Attendance & IA Upload Deadline";
+      if (/Entering Attendance/i.test(t)) return "Attendance Upload Deadline";
+      if (/Entering Internals|Entering Internal Marks/i.test(t)) {
+        return /table #34/i.test(t) ? "IA Marks Upload Deadline (Table #34)" : "IA Marks Upload Deadline";
+      }
+      if (/End Semester Examinations/i.test(t)) return `End Semester Exams Begin (${semTxt})`;
+      if (/Lab Examinations/i.test(t)) return `Lab Exams Begin (${semTxt})`;
+      if (/Valuation Camp/i.test(t)) return "University Valuation Camp Starts";
+      return t;
+    };
+
+    const allConfirmed = EVENTS.filter((e) => e.isSample === false);
+    const semEvents = allConfirmed.filter((e) => eventMatchesSem(e, state.calSem));
+    const sortedAll = [...semEvents].sort((a, b) => a.date.localeCompare(b.date) || typeRank(a.type) - typeRank(b.type));
+
+    const examsList = sortedAll.filter((e) => e.type === "exam");
+    const holidaysList = sortedAll.filter((e) => e.type === "holiday");
+    const monthPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}`;
+    const monthStart = `${monthPrefix}-01`;
     const totalD = new Date(state.calYear, state.calMonth + 1, 0).getDate();
+    const monthEnd = `${monthPrefix}-${String(totalD).padStart(2, "0")}`;
+    const thisMonthList = sortedAll.filter((e) => e.date <= monthEnd && (e.endDate || e.date) >= monthStart);
+
+    const getEventsForDate = (ds, list) =>
+      list.filter((e) => eventCoversDate(e, ds)).sort((a, b) => {
+        const aSpan = a.endDate && a.endDate !== a.date ? 1 : 0;
+        const bSpan = b.endDate && b.endDate !== b.date ? 1 : 0;
+        return aSpan - bSpan || typeRank(a.type) - typeRank(b.type) || a.title.localeCompare(b.title);
+      });
+
+    /* Find next upcoming key event (exam or holiday or milestone) */
+    const nextUpcoming = sortedAll.find((e) => daysFromToday(e.date) >= 0 && (e.type === "exam" || e.milestone || e.type === "holiday"))
+      || sortedAll.find((e) => daysFromToday(e.date) >= 0)
+      || null;
+
+    /* Visual Semester Overview: 4-step journey timeline for single sem, or 4 comparison cards for All */
+    const buildOverview = () => {
+      const steps = [
+        { key: "start", label: "Classes Start", cls: "is-blue" },
+        { key: "series1", label: "First Series", cls: "is-rose" },
+        { key: "series2", label: "Second Series", cls: "is-rose" },
+        { key: "ese", label: "End Sem Exam", cls: "is-amber" }
+      ];
+      if (state.calSem !== "all") {
+        const classEndEv = semEvents.find((e) => e.milestone === "classEnd");
+        const instDays = meta && meta.instructionalDays ? meta.instructionalDays[state.calSem] : null;
+        return `<div class="card cal-journey-card">
+          <div class="cal-journey-head">
+            <div>
+              <span class="cal-journey-eyebrow">B.TECH ${esc(state.calSem)} ROADMAP</span>
+              <h2 class="cal-journey-title">Key dates at a glance${instDays ? ` <span class="badge">${instDays} class days</span>` : ""}${classEndEv ? ` <span class="cal-journey-sub">· Classes end ${esc(fmtShort(classEndEv.date))}</span>` : ""}</h2>
+            </div>
+            ${nextUpcoming ? `<button type="button" class="cal-next-pill" data-cal-jump="${esc(nextUpcoming.date)}">
+              <span class="cal-next-dot ${esc(nextUpcoming.type)}" aria-hidden="true"></span>
+              <span>Next: <strong>${esc(shortLabel(nextUpcoming))}</strong> · ${esc(fmtShort(nextUpcoming.date))} (${esc(relLabel(nextUpcoming.date))})</span>
+            </button>` : ""}
+          </div>
+          <div class="cal-journey-track">
+            ${steps.map((st, idx) => {
+              const ev = semEvents.find((e) => e.milestone === st.key);
+              const isPast = ev ? daysFromToday(ev.date) < 0 : false;
+              const isNext = ev && nextUpcoming && ev.date === nextUpcoming.date && ev.milestone === nextUpcoming.milestone;
+              return `<button type="button" class="cal-journey-step ${st.cls}${isPast ? " is-past" : ""}${isNext ? " is-next" : ""}" ${ev ? `data-cal-jump="${esc(ev.date)}"` : "disabled"}>
+                <span class="cal-journey-node" aria-hidden="true">${idx + 1}</span>
+                <span class="cal-journey-step-label">${esc(st.label)}</span>
+                <strong class="cal-journey-step-date">${ev ? esc(fmtShort(ev.date)) : "—"}</strong>
+                <span class="cal-journey-step-rel">${ev ? esc(relLabel(ev.date)) : ""}</span>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`;
+      }
+      return `<div class="cal-compare-grid" aria-label="Key dates by semester">
+        ${steps.map((st) => {
+          const items = semEvents.filter((e) => e.milestone === st.key).sort((a, b) => a.date.localeCompare(b.date));
+          const firstDate = items.length ? items[0].date : "";
+          return `<div class="card cal-compare-card ${st.cls}">
+            <div class="cal-compare-head">
+              <span class="cal-compare-label">${esc(st.label)}</span>
+              ${firstDate ? `<span class="cal-compare-hint">${esc(relLabel(firstDate))}</span>` : ""}
+            </div>
+            <div class="cal-compare-rows">
+              ${items.map((ev) => `<button type="button" class="cal-compare-row" data-cal-jump="${esc(ev.date)}">
+                <span class="cal-sem-tag cal-sem-tag--${esc((ev.sems[0] || "s4").toLowerCase())}">${esc((ev.sems || []).join("/"))}</span>
+                <strong>${esc(fmtShort(ev.date))}</strong>
+              </button>`).join("")}
+            </div>
+          </div>`;
+        }).join("")}
+      </div>`;
+    };
+
+    const startW = new Date(state.calYear, state.calMonth, 1).getDay();
     const prevD = new Date(state.calYear, state.calMonth, 0).getDate();
     const today = isoDate(new Date());
-    const realEvents = EVENTS.filter((e) => e.isSample === false);
-    const byDate = {};
-    let monthCount = 0;
-    realEvents.forEach((e) => { (byDate[e.date] = byDate[e.date] || []).push(e); });
 
     const cells = [];
-    for (let i = startW - 1; i >= 0; i--) cells.push(`<div class="calendar-day is-outside"><span class="calendar-day-num">${prevD - i}</span></div>`);
-    for (let d = 1; d <= totalD; d++) {
-      const ds = `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const evs = byDate[ds] || [];
-      monthCount += evs.length;
-      cells.push(`<div class="calendar-day${ds === today ? " is-today" : ""}" title="${esc(evs.map((e) => e.title).join(", "))}"><span class="calendar-day-num">${d}</span>${evs.map((e) => `<span class="cal-dot-pill ${esc(e.type)}">${esc(e.title)}</span>`).join("")}</div>`);
+    for (let i = startW - 1; i >= 0; i--) {
+      cells.push(`<div class="calendar-day is-outside" aria-hidden="true"><span class="calendar-day-num">${prevD - i}</span></div>`);
     }
-    for (let d = 1; d <= (7 - (cells.length % 7)) % 7; d++) cells.push(`<div class="calendar-day is-outside"><span class="calendar-day-num">${d}</span></div>`);
-    const sorted = [...realEvents].sort((a, b) => a.date.localeCompare(b.date));
-    const examAcademic = sorted.filter((e) => e.type !== "holiday");
-    const holidays = sorted.filter((e) => e.type === "holiday");
+    for (let d = 1; d <= totalD; d++) {
+      const ds = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+      const dow = (startW + d - 1) % 7;
+      const isWeekend = dow === 0 || dow === 6;
+      const evs = getEventsForDate(ds, semEvents);
+      const hasExam = evs.some((e) => e.type === "exam");
+      const hasHoliday = evs.some((e) => e.type === "holiday");
+      const hasSpan = evs.some((e) => e.endDate && e.endDate !== e.date && e.type !== "holiday");
+      const classes = [
+        "calendar-day",
+        ds === today ? "is-today" : "",
+        ds === state.calSelectedDate ? "is-selected" : "",
+        isWeekend ? "is-weekend" : "",
+        hasExam ? "has-exam" : "",
+        hasHoliday ? "has-holiday" : "",
+        hasSpan ? "has-span" : ""
+      ].filter(Boolean).join(" ");
+      /* Keep max 2 readable pills per cell + clean "+N" count so nothing looks crowded */
+      const visible = evs.slice(0, 2);
+      const extra = evs.length - visible.length;
+      const pillsHtml = visible.map((e) => `<span class="cal-event-tag ${esc(e.type)}">${esc(shortLabel(e))}</span>`).join("");
+      const dotsMobile = evs.slice(0, 3).map((e) => `<span class="cal-mob-dot ${esc(e.type)}"></span>`).join("");
+      cells.push(`<button type="button" class="${classes}" data-cal-day="${ds}" aria-label="${esc(fmtFull(ds))}${evs.length ? `, ${evs.map(friendlyTitle).join(", ")}` : ""}" aria-pressed="${ds === state.calSelectedDate ? "true" : "false"}" title="${esc(evs.map(friendlyTitle).join(" • "))}">
+        <span class="calendar-day-num">${d}${ds === today ? `<span class="cal-today-dot" aria-hidden="true"></span>` : ""}</span>
+        <span class="cal-cell-tags">${pillsHtml}${extra > 0 ? `<span class="cal-more-tag">+${extra} more</span>` : ""}</span>
+        ${dotsMobile ? `<span class="cal-mob-dots" aria-hidden="true">${dotsMobile}</span>` : ""}
+      </button>`);
+    }
+    for (let d = 1; d <= (7 - (cells.length % 7)) % 7; d++) {
+      cells.push(`<div class="calendar-day is-outside" aria-hidden="true"><span class="calendar-day-num">${d}</span></div>`);
+    }
+
+    const selDt = parseIso(state.calSelectedDate);
+    const selectedEvents = getEventsForDate(state.calSelectedDate, semEvents);
+    const renderSemTags = (sems) => (sems || []).map((s) => `<span class="cal-sem-tag cal-sem-tag--${esc(s.toLowerCase())}">${esc(s)}</span>`).join("");
+
+    const tabData = {
+      month: { label: "This Month", count: thisMonthList.length, items: thisMonthList },
+      exam: { label: "Exams", count: examsList.length, items: examsList },
+      holiday: { label: "Holidays", count: holidaysList.length, items: holidaysList },
+      all: { label: "All Dates", count: sortedAll.length, items: sortedAll }
+    };
+    const activeTab = tabData[state.calTab] ? state.calTab : "month";
+    const activeItems = tabData[activeTab].items;
+
+    const renderScheduleRow = (e) => {
+      const dt = parseIso(e.date);
+      const isSelected = eventCoversDate(e, state.calSelectedDate);
+      return `<button type="button" class="cal-row-btn ${esc(e.type)}${isSelected ? " is-active" : ""}" data-cal-jump="${esc(e.date)}">
+        <span class="cal-row-date">
+          <strong>${dt.getDate()}</strong>
+          <span>${shortMonths[dt.getMonth()]}</span>
+        </span>
+        <span class="cal-row-body">
+          <span class="cal-row-title">${esc(friendlyTitle(e))}</span>
+          <span class="cal-row-meta">
+            ${e.endDate && e.endDate !== e.date ? `<span>${esc(fmtRange(e))}</span>` : `<span>${esc(weekdays[dt.getDay()])}</span>`}
+            <span class="cal-sem-tags">${renderSemTags(e.sems)}</span>
+          </span>
+        </span>
+      </button>`;
+    };
+
+    const monthPills = (meta && meta.months ? meta.months : []).map((m) => {
+      const active = state.calYear === m.year && state.calMonth === m.month;
+      return `<button type="button" class="cal-month-pill${active ? " is-active" : ""}" data-cal-ym="${m.year}-${m.month}">${esc(m.label)}</button>`;
+    }).join("");
+
+    const bannerPills = [
+      state.calSem === "all" ? "B.Tech S2 · S4 · S6 · S8" : `B.Tech ${state.calSem}`,
+      `${examsList.length} Exams & Series`,
+      `${holidaysList.length} Holidays`
+    ];
+    const eyebrow = meta ? `KTU OFFICIAL · ${meta.orderNo}` : "SCHEDULE";
+    const descHtml = `Pick your semester below to see <span class="desc-token">exams, holidays &amp; class dates</span> clearly at a glance.`;
+
+    const defaultMonthYear = meta ? { y: meta.defaultYear, m: meta.defaultMonth } : { y: 2026, m: 11 };
+    const showTodayBtn = today >= "2026-12-01" && today <= "2027-06-30";
+
+    app.innerHTML = `<section class="page-section${isRerender ? " is-rerender" : ""}"><div class="container">
+      ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Calendar" }])}
+      <div class="page-banner">${buildBannerHead(eyebrow, "Academic", "Calendar", descHtml, "token", bannerPills)}</div>
+
+      <div class="cal-sem-picker" role="group" aria-label="Choose your semester">
+        <span class="cal-sem-picker-label">Your semester:</span>
+        <div class="cal-sem-buttons">
+          <button type="button" class="cal-sem-btn${state.calSem === "all" ? " is-active" : ""}" data-cal-sem="all">All Sems</button>
+          ${semOrder.map((s) => `<button type="button" class="cal-sem-btn${state.calSem === s ? " is-active" : ""}" data-cal-sem="${s}">${s}</button>`).join("")}
+        </div>
+      </div>
+
+      ${buildOverview()}
+
+      <div class="calendar-layout">
+        <div class="card cal-grid-card">
+          <div class="cal-grid-top">
+            <div class="cal-nav-row">
+              <button type="button" class="icon-btn" id="cal-prev" aria-label="Previous month">${icon("chevron-left", 18)}</button>
+              <h2 class="calendar-month-label">${months[state.calMonth]} ${state.calYear}</h2>
+              <button type="button" class="icon-btn" id="cal-next" aria-label="Next month">${icon("chevron-right", 18)}</button>
+              <button type="button" class="cal-jump-today" id="cal-today">${showTodayBtn ? "Today" : "Dec 26"}</button>
+            </div>
+            <div class="cal-legend" aria-label="Color legend">
+              <span class="cal-legend-item"><span class="cal-legend-dot exam"></span>Exam</span>
+              <span class="cal-legend-item"><span class="cal-legend-dot holiday"></span>Holiday</span>
+              <span class="cal-legend-item"><span class="cal-legend-dot academic"></span>Academic</span>
+            </div>
+          </div>
+
+          ${monthPills ? `<div class="cal-month-pills" role="tablist" aria-label="Jump to month">${monthPills}</div>` : ""}
+          <div class="calendar-weekdays">${weekdays.map((w, idx) => `<div class="calendar-weekday${idx === 0 || idx === 6 ? " is-wknd" : ""}">${w}</div>`).join("")}</div>
+          <div class="calendar-days">${cells.join("")}</div>
+          <p class="cal-grid-hint">Tap any date to see full details on the right.</p>
+        </div>
+
+        <div class="cal-side-stack">
+          <div class="card cal-selected-card">
+            <div class="cal-sel-top">
+              <div class="cal-sel-badge">
+                <strong>${selDt.getDate()}</strong>
+                <span>${shortMonths[selDt.getMonth()]}</span>
+              </div>
+              <div class="cal-sel-heading">
+                <span class="cal-sel-kicker">${esc(weekdays[selDt.getDay()])}, ${selDt.getFullYear()} · ${esc(relLabel(state.calSelectedDate))}</span>
+                <h3>${selectedEvents.length ? `${selectedEvents.length} Event${selectedEvents.length === 1 ? "" : "s"}` : "Free Day"}</h3>
+              </div>
+            </div>
+            ${selectedEvents.length
+              ? `<div class="cal-sel-list">${selectedEvents.map((e) => {
+                  const nice = friendlyTitle(e);
+                  const showOrig = nice.toLowerCase() !== e.title.toLowerCase() && !/^(Christmas Vacation|Mannam|Republic|Maha|Id-ul|Maundy|Good Friday|Dr\. B\.R|Vishu|May Day|Bakrid|Muharam)/i.test(e.title);
+                  return `<div class="cal-sel-item ${esc(e.type)}">
+                    <div class="cal-sel-item-top">
+                      <span class="cal-type-pill ${esc(e.type)}">${esc(typeLabel(e.type))}</span>
+                      <span class="cal-sem-tags">${renderSemTags(e.sems)}</span>
+                    </div>
+                    <strong class="cal-sel-title">${esc(nice)}</strong>
+                    ${e.endDate && e.endDate !== e.date ? `<span class="cal-sel-sub">${esc(fmtRange(e))}</span>` : ""}
+                    ${showOrig ? `<span class="cal-sel-sub">KTU order: ${esc(e.title)}</span>` : ""}
+                  </div>`;
+                }).join("")}</div>`
+              : `<p class="cal-sel-empty">No scheduled exams, holidays, or deadlines${state.calSem !== "all" ? ` for ${state.calSem}` : ""} on this day.</p>`}
+          </div>
+
+          <div class="card cal-panel-card">
+            <div class="cal-tabs" role="tablist" aria-label="Schedule views">
+              ${Object.keys(tabData).map((k) => `<button type="button" role="tab" aria-selected="${activeTab === k}" class="cal-tab${activeTab === k ? " is-active" : ""}" data-cal-tab="${k}">${esc(tabData[k].label)} <span>${tabData[k].count}</span></button>`).join("")}
+            </div>
+            <div class="cal-list-scroll">
+              ${activeItems.length
+                ? activeItems.map(renderScheduleRow).join("")
+                : `<p class="cal-sel-empty">No events in ${esc(tabData[activeTab].label.toLowerCase())} for this selection.</p>`}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      ${meta ? `<details class="card cal-note-card">
+        <summary class="cal-note-summary">
+          <span>Official KTU Order &amp; PDF Notes <small>(${esc(meta.orderNo)} · ${esc(meta.orderDateLabel)})</small></span>
+          ${icon("chevron-down", 18)}
+        </summary>
+        <div class="cal-note-body">
+          <div class="cal-note-meta">
+            <span><strong>${esc(meta.university)}</strong></span>
+            <span>File Ref: ${esc(meta.fileRef)}</span>
+            <span>${esc(meta.signatory)}</span>
+          </div>
+          <p class="cal-note-text"><strong>Official Note:</strong> ${esc(meta.officialNote)}</p>
+          ${(meta.pdfNotes || []).length ? `<ul class="cal-note-list">${meta.pdfNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+        </div>
+      </details>` : ""}
+    </div></section>`;
+
+    const rerender = () => {
+      renderCalendarPage(app, true);
+      scheduleLenisResize();
+    };
+    const jumpToDate = (ds) => {
+      const dt = parseIso(ds);
+      state.calYear = dt.getFullYear();
+      state.calMonth = dt.getMonth();
+      state.calSelectedDate = ds;
+      rerender();
+    };
+
+    document.getElementById("cal-prev").addEventListener("click", () => {
+      if (--state.calMonth < 0) { state.calMonth = 11; state.calYear--; }
+      rerender();
+    });
+    document.getElementById("cal-next").addEventListener("click", () => {
+      if (++state.calMonth > 11) { state.calMonth = 0; state.calYear++; }
+      rerender();
+    });
+    document.getElementById("cal-today").addEventListener("click", () => {
+      if (showTodayBtn) jumpToDate(today);
+      else {
+        state.calYear = defaultMonthYear.y;
+        state.calMonth = defaultMonthYear.m;
+        state.calSelectedDate = "2026-12-07";
+        rerender();
+      }
+    });
+    app.querySelectorAll("[data-cal-ym]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [y, m] = btn.getAttribute("data-cal-ym").split("-").map(Number);
+        state.calYear = y;
+        state.calMonth = m;
+        rerender();
+      });
+    });
+    app.querySelectorAll("[data-cal-sem]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.calSem = btn.getAttribute("data-cal-sem");
+        rerender();
+      });
+    });
+    app.querySelectorAll("[data-cal-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.calTab = btn.getAttribute("data-cal-tab");
+        rerender();
+      });
+    });
+    app.querySelectorAll("[data-cal-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.calSelectedDate = btn.getAttribute("data-cal-day");
+        rerender();
+      });
+    });
+    app.querySelectorAll("[data-cal-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        jumpToDate(btn.getAttribute("data-cal-jump"));
+      });
+    });
+  }
+
+  function renderAboutPage(app) {
+    const meta = typeof CALENDAR_META !== "undefined" ? CALENDAR_META : null;
+    const realEvents = EVENTS.filter((e) => e.isSample === false);
+    const officialSubs = SUBJECTS.filter((s) => !s.isSample).length;
+    const sampleSubs = SUBJECTS.length - officialSubs;
+    const maxDeptSubs = Math.max(1, ...DEPARTMENTS.map((d) => SUBJECTS.filter((s) => s.dept === d.id).length));
+    const stats = [
+      { value: DEPARTMENTS.length, label: "Departments", sub: DEPARTMENTS.map((d) => d.short).join(" · "), accent: "is-blue" },
+      { value: SUBJECTS.length, label: "Subjects", sub: `${officialSubs} official · ${sampleSubs} sample`, accent: "is-indigo" },
+      { value: realEvents.length, label: "Calendar Dates", sub: meta ? "B.Tech S2, S4, S6 & S8" : "Confirmed KTU dates", accent: "is-violet" },
+      { value: RESOURCES_META.length, label: "Resource Hubs", sub: "Notes, syllabus, labs & more", accent: "is-emerald" }
+    ];
+    const pillars = [
+      {
+        num: "01",
+        icon: "layers",
+        title: "One Clean Hub",
+        body: "Everything lives in a calm, distraction-free hierarchy — notes, syllabus accordions, lab experiment lists, model & series papers, videos, important questions, and revision sheets."
+      },
+      {
+        num: "02",
+        icon: "calendar",
+        title: "Grounded in Official KTU Data",
+        body: meta
+          ? `Includes KTU 2024 scheme syllabi for CSE & ECE plus the verified Even Semester academic calendar (${meta.orderNo}). Other branches are clearly labelled as sample previews.`
+          : "Includes verified KTU 2024 scheme syllabus data with placeholder entries clearly labelled as Sample."
+      },
+      {
+        num: "03",
+        icon: "bolt",
+        title: "Fast, Private & Zero Clutter",
+        body: "Runs purely in your browser as a static site — no logins, no tracking, no backend. Supports instant search (/ or Ctrl+K), dark & light modes, and smooth keyboard navigation."
+      }
+    ];
+    const flowSteps = [
+      { n: "1", title: "Pick your department", desc: "Start with your branch on Departments or Syllabus.", href: "#/departments" },
+      { n: "2", title: "Choose your semester", desc: "Jump directly into Semesters 1–8 with live counts.", href: "#/syllabus" },
+      { n: "3", title: "Open any subject hub", desc: "Switch cleanly between syllabus, labs, notes & revision.", href: "#/departments" },
+      { n: "4", title: "Track key KTU dates", desc: "Check series tests, end sem exams & holidays in one glance.", href: "#/calendar" }
+    ];
 
     app.innerHTML = `<section class="page-section"><div class="container">
-      ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "Calendar" }])}
-      <div class="page-banner">${buildBannerHead("SCHEDULE", "Academic", "Calendar", `Official dates and holidays managed from <span class="desc-token">js/data.js</span> — only confirmed entries are shown.`, "token", [`${realEvents.length} Confirmed Date${realEvents.length === 1 ? "" : "s"}`, `${examAcademic.length} Exams / Academic`, `${holidays.length} Holiday${holidays.length === 1 ? "" : "s"}`])}</div>
-      <div class="calendar-layout">
-        <div class="card">
-          <div class="calendar-header">
-            <button type="button" class="icon-btn" id="cal-prev" aria-label="Previous month">${icon("chevron-left", 18)}</button>
-            <h2 class="calendar-month-label">${months[state.calMonth]} ${state.calYear}</h2>
-            <button type="button" class="icon-btn" id="cal-next" aria-label="Next month">${icon("chevron-right", 18)}</button>
+      ${buildBreadcrumbs([{ label: "Home", href: "#/" }, { label: "About" }])}
+
+      <div class="page-banner about-hero">
+        <span class="about-hero-watermark" aria-hidden="true">Noteshub.</span>
+        <div class="banner-head-stack about-hero-copy">
+          <span class="section-eyebrow">ABOUT · ${esc(SITE.scheme.toUpperCase())}</span>
+          <h1 class="page-banner-title">About <span class="stamp-highlight stamp-highlight--sm">Noteshub</span></h1>
+          <p class="desc-token-line page-banner-desc-v">Built for <span class="desc-token">KTU 2024 scheme</span> engineering students who want every syllabus, lab list, study resource, and exam date organized in one fast place.</p>
+          <div class="about-hero-cta">
+            <a href="#/syllabus" class="btn btn-primary btn-sm">Browse Syllabus →</a>
+            <a href="#/calendar" class="btn btn-sm">Academic Calendar</a>
           </div>
-          <div class="calendar-weekdays">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((w) => `<div class="calendar-weekday">${w}</div>`).join("")}</div>
-          <div class="calendar-days">${cells.join("")}</div>
-          ${monthCount === 0 ? `<div class="empty-state" style="margin-top: 16px; padding: 20px;"><p class="empty-state-title" style="font-size: 0.98rem;">No events in ${months[state.calMonth]} ${state.calYear}</p><p class="empty-state-text" style="margin-bottom: 0; font-size: 0.84rem;">Confirmed dates added to <code>js/data.js</code> with <code>isSample: false</code> will appear here.</p></div>` : ""}
         </div>
-        <div style="display: grid; gap: 16px;">
-          <div class="card"><h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;">Exams &amp; Academic</h3>${examAcademic.length ? examAcademic.map((e) => `<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="card-muted" style="font-size: 0.78rem;">${esc(e.date)}</div></div></div>`).join("") : `<p class="card-muted" style="font-size: 0.86rem;">No confirmed exams or academic dates yet.</p>`}</div>
-          <div class="card"><h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;">Holidays</h3>${holidays.length ? holidays.map((e) => `<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="card-muted" style="font-size: 0.78rem;">${esc(e.date)}</div></div></div>`).join("") : `<p class="card-muted" style="font-size: 0.86rem;">No holidays listed yet.</p>`}</div>
+      </div>
+
+      <div class="about-stats-grid" aria-label="Platform snapshot">
+        ${stats.map((st) => `<div class="card about-stat-card ${st.accent}">
+          <strong class="about-stat-value">${esc(st.value)}</strong>
+          <span class="about-stat-label">${esc(st.label)}</span>
+          <span class="about-stat-sub">${esc(st.sub)}</span>
+        </div>`).join("")}
+      </div>
+
+      <div class="about-block">
+        <div class="about-block-head">
+          <span class="section-eyebrow">01 · WHY NOTESHUB</span>
+          <h2 class="section-heading">Designed for <span class="stamp-highlight">clarity</span></h2>
+        </div>
+        <div class="about-pillars-grid">
+          ${pillars.map((p) => `<article class="card about-pillar-card">
+            <div class="about-pillar-top">
+              <div class="card-icon">${icon(p.icon, 20)}</div>
+              <span class="about-pillar-num">${esc(p.num)}</span>
+            </div>
+            <h3>${esc(p.title)}</h3>
+            <p>${esc(p.body)}</p>
+          </article>`).join("")}
+        </div>
+      </div>
+
+      <div class="about-block about-split-grid">
+        <div class="card about-flow-card">
+          <span class="section-eyebrow">02 · HOW IT WORKS</span>
+          <h2 class="about-card-title">Find anything in 4 steps</h2>
+          <p class="about-card-desc">Every route follows the same predictable flow across desktop and mobile.</p>
+          <div class="about-flow-list">
+            ${flowSteps.map((st) => `<a href="${st.href}" class="about-flow-item">
+              <span class="about-flow-num">${esc(st.n)}</span>
+              <span class="about-flow-copy">
+                <strong>${esc(st.title)}</strong>
+                <small>${esc(st.desc)}</small>
+              </span>
+              <span class="about-flow-arrow" aria-hidden="true">→</span>
+            </a>`).join("")}
+          </div>
+        </div>
+
+        <div class="card about-coverage-card">
+          <span class="section-eyebrow">LIVE COVERAGE</span>
+          <h2 class="about-card-title">Subjects by department</h2>
+          <p class="about-card-desc">Current status pulled directly from <code>js/data.js</code>.</p>
+          <div class="about-coverage-list">
+            ${DEPARTMENTS.map((d) => {
+              const subs = SUBJECTS.filter((s) => s.dept === d.id);
+              const real = subs.filter((s) => !s.isSample).length;
+              const pct = Math.max(subs.length ? 8 : 0, Math.round((subs.length / maxDeptSubs) * 100));
+              return `<a href="#/dept/${esc(d.id)}" class="about-cov-row" data-branch="${esc(d.id)}">
+                <div class="about-cov-top">
+                  <span class="about-cov-name"><strong>${esc(d.short)}</strong> <small>${esc(d.name)}</small></span>
+                  <span class="about-cov-meta">${subs.length} sub${subs.length === 1 ? "" : "s"}${real ? ` <span class="branch-live-pill">KTU 2024</span>` : ` <span class="badge badge-sample">Sample</span>`}</span>
+                </div>
+                <div class="about-cov-track" aria-hidden="true"><span class="about-cov-bar" style="width:${pct}%"></span></div>
+              </a>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="about-block about-split-grid">
+        <article class="card about-note-box">
+          <div class="about-pillar-top">
+            <div class="card-icon">${icon("doc", 20)}</div>
+            <span class="badge">Zero Backend</span>
+          </div>
+          <h2 class="about-card-title">Simple to maintain &amp; grow</h2>
+          <p class="about-note-p">All syllabus data, academic dates, and configuration live in <code>js/data.js</code>, while PDFs belong in <code>files/</code>. New subjects or semesters can be added without a build step or touching app logic.</p>
+          <div class="about-note-links">
+            <a href="#/privacy" class="btn btn-sm">Privacy Policy</a>
+            <a href="#/terms" class="btn btn-sm">Terms of Use</a>
+            ${hasContactEmail() ? `<a href="#/contact" class="btn btn-sm btn-primary">Contact →</a>` : ""}
+          </div>
+        </article>
+
+        <article class="card about-note-box about-note-box--accent">
+          <div class="about-pillar-top">
+            <div class="card-icon">${icon("star", 20)}</div>
+            <span class="badge badge-sample">Transparency</span>
+          </div>
+          <h2 class="about-card-title">Sample content &amp; accuracy notice</h2>
+          <p class="about-note-p">Entries marked <strong>Sample</strong> are placeholder demo data so every branch and route works out of the box. Always verify official dates, regulations, and exam circulars directly with KTU.</p>
+          <p class="about-note-meta-line">${meta ? `Calendar source: ${esc(meta.orderNo)} (${esc(meta.orderDateLabel)})` : esc(SITE.universityFull)}</p>
+        </article>
+      </div>
+
+      <div class="card about-cta-card">
+        <div>
+          <span class="section-eyebrow">START STUDYING</span>
+          <h2 class="about-cta-title">Ready to pick your branch?</h2>
+          <p class="about-card-desc" style="margin-bottom:0;">Jump straight into your department, syllabus finder, or the official Even Semester calendar.</p>
+        </div>
+        <div class="about-cta-actions">
+          <a href="#/departments" class="btn btn-primary">Explore Departments →</a>
+          <a href="#/syllabus" class="btn">Open Syllabus</a>
         </div>
       </div>
     </div></section>`;
-    document.getElementById("cal-prev").addEventListener("click", () => { if (--state.calMonth < 0) { state.calMonth = 11; state.calYear--; } renderCalendarPage(app); });
-    document.getElementById("cal-next").addEventListener("click", () => { if (++state.calMonth > 11) { state.calMonth = 0; state.calYear++; } renderCalendarPage(app); });
   }
 
   function renderInfoPage(app, key) {
+    if (key === "about") return renderAboutPage(app);
     const info = INFO_PAGES[key];
     if (!info) return renderNotFound(app);
     const parts = splitTitleHighlight(info.title);
@@ -1478,6 +2250,9 @@
     renderNavbar(raw);
 
     if (!segs.length) { document.title = `${SITE.name} — KTU 2024 Scheme`; renderHome(app); }
+    else if (segs[0] === "syllabus" && segs.length === 1) { document.title = `Syllabus · Choose Department · ${SITE.name}`; renderSyllabusPage(app); }
+    else if (segs[0] === "syllabus" && segs.length === 2) { document.title = `${getDeptShort(segs[1])} Syllabus · ${SITE.name}`; renderSyllabusPage(app, segs[1]); }
+    else if (segs[0] === "syllabus" && segs[2] === "sem" && segs.length === 4) { document.title = `${getDeptShort(segs[1])} S${segs[3]} Syllabus · ${SITE.name}`; renderSyllabusPage(app, segs[1], segs[3]); }
     else if (segs[0] === "departments" && segs.length === 1) { document.title = `Departments · ${SITE.name}`; renderDepartmentsPage(app); }
     else if (segs[0] === "dept" && segs.length === 2) { document.title = `${getDeptShort(segs[1])} · ${SITE.name}`; renderDepartmentPage(app, segs[1]); }
     else if (segs[0] === "dept" && segs[2] === "sem" && segs.length === 4) { document.title = `${getDeptShort(segs[1])} S${segs[3]} · ${SITE.name}`; renderSemesterPage(app, segs[1], segs[3]); }
@@ -1490,6 +2265,12 @@
 
     if (state.lenis) state.lenis.scrollTo(0, { immediate: true, force: true });
     else window.scrollTo({ top: 0, behavior: "auto" });
+    if (!prefersReducedMotion()) {
+      const ps = app.querySelector(".page-section");
+      if (ps && !ps.classList.contains("is-rerender")) {
+        ps.classList.add("is-route-enter");
+      }
+    }
     syncLenisLock();
     scheduleLenisResize();
     initScrollReveals();
