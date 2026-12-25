@@ -138,16 +138,19 @@
   function initIntro() {
     const overlay = document.getElementById("intro-overlay");
     const sig = document.getElementById("intro-signature");
-    const skipBtn = document.getElementById("intro-skip");
     if (!overlay || !sig) return;
 
+    const INTRO_KEY = "noteshub-intro-seen";
     let seen = false;
-    try { seen = sessionStorage.getItem("noteshub-intro-v2") === "1"; } catch (e) {}
+    try { seen = localStorage.getItem(INTRO_KEY) === "1"; } catch (e) {}
     if (seen || prefersReducedMotion()) {
       overlay.hidden = true;
       document.body.classList.remove("intro-active");
       return;
     }
+
+    // Mark seen immediately so the intro only plays once on a visitor's very first visit
+    try { localStorage.setItem(INTRO_KEY, "1"); } catch (e) {}
 
     document.body.classList.add("intro-active");
     overlay.hidden = false;
@@ -166,7 +169,7 @@
       if (dismissed) return;
       dismissed = true;
       cleanup();
-      try { sessionStorage.setItem("noteshub-intro-v2", "1"); } catch (e) {}
+      try { localStorage.setItem(INTRO_KEY, "1"); } catch (e) {}
       overlay.classList.add("is-leaving");
       document.body.classList.remove("intro-active");
       document.body.classList.add("intro-revealed");
@@ -182,7 +185,7 @@
     const startGlide = () => {
       if (dismissed) return;
       const targetWrap = document.querySelector("#hero-noteshub-target .hero-script-wrap");
-      try { sessionStorage.setItem("noteshub-intro-v2", "1"); } catch (e) {}
+      try { localStorage.setItem(INTRO_KEY, "1"); } catch (e) {}
       if (!targetWrap) return finishInstant();
 
       // Ensure page is at top so landing position matches hero slot pixel-exact
@@ -236,7 +239,6 @@
     const onKey = (e) => {
       if (e.key === "Escape" || e.key === " " || e.key === "Enter") { e.preventDefault(); finishInstant(); }
     };
-    skipBtn?.addEventListener("click", finishInstant);
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay || e.target.classList.contains("intro-grid")) finishInstant();
     });
@@ -404,17 +406,14 @@
                   </span>
                 </h1>
 
-                <div class="hero-eyebrow">
-                  <span class="hero-eyebrow-dot" aria-hidden="true"></span>
-                  <span>KTU 2024 Scheme · Your Academic Space</span>
-                </div>
+                <p class="hero-eyebrow">KTU 2024 Scheme · Built for Engineers</p>
 
                 <h2 class="hero-headline">
-                  <span class="hero-headline-line">Your Engineering Journey.</span>
-                  <span class="hero-headline-line hero-headline-accent">One Academic Destination.</span>
+                  <span class="hero-headline-line">Your Whole Semester.</span>
+                  <span class="hero-headline-line hero-headline-accent">Sorted in One Place.</span>
                 </h2>
 
-                <p class="hero-subline">Everything you need for your KTU journey — organised notes, previous question papers, syllabi and learning resources, all in one place.</p>
+                <p class="hero-subline">Built for KTU 2024 scheme students: notes, PYQs, important questions, syllabus and calendars for your branch. Less searching, more scoring.</p>
 
                 <div class="hero-cta-row">
                   <a href="#/departments" class="hero-cta-btn hero-cta-primary" data-hero-scroll="departments-section">
@@ -2221,23 +2220,100 @@
       entries.forEach((en) => {
         if (en.isIntersecting) {
           en.target.classList.add("is-inview");
-        } else if (en.target.classList.contains("reveal-on-scroll")) {
-          // Keep big sections revealed once visited so scrolling back up feels rock-steady
-          // (no blank flashes when scrolling up quickly)
         }
       });
-    }, { threshold: 0.06, rootMargin: "0px 0px -24px 0px" });
+    }, { threshold: 0.01, rootMargin: "0px 0px 40px 0px" });
 
     allObserved.forEach((el) => state.revealObserver.observe(el));
 
-    // Immediately reveal anything already visible above/within the initial fold
+    // Immediately reveal anything already visible or scrolled past on initial render
     window.requestAnimationFrame(() => {
       allObserved.forEach((el) => {
         const r = el.getBoundingClientRect();
-        if (r.top < window.innerHeight * 0.96 && r.bottom > 0) {
+        if (r.top < window.innerHeight * 1.05) {
           el.classList.add("is-inview");
         }
       });
+    });
+  }
+
+  let routeLastHash = null;
+  let routeNavDir = "swap";
+  let routeExitTimer = null;
+  let routeEnterTimer = null;
+  let routeHandledByClick = false;
+  let routeIsInitial = true;
+
+  function normalizeRouteHash(raw) {
+    const clean = (raw || "#/").trim();
+    if (!clean || clean === "#") return "#/";
+    return clean.startsWith("#") ? clean : `#${clean}`;
+  }
+
+  function getRouteMeta(hash) {
+    const segs = (normalizeRouteHash(hash).replace(/^#/, "") || "/").split("/").filter(Boolean);
+    if (!segs.length) return { group: "home", depth: 0 };
+    if (segs[0] === "dept") return { group: "dept", depth: segs.length >= 6 ? 5 : segs.length === 5 ? 4 : segs.length === 4 ? 3 : 2 };
+    if (segs[0] === "syllabus") return { group: "syllabus", depth: segs.length >= 4 ? 3 : segs.length === 2 ? 2 : 1 };
+    if (segs[0] === "departments") return { group: "dept", depth: 1 };
+    return { group: segs[0], depth: 1 };
+  }
+
+  function getTransitionDir(fromHash, toHash) {
+    const a = getRouteMeta(fromHash);
+    const b = getRouteMeta(toHash);
+    if (a.depth === 0 && b.depth > 0) return "forward";
+    if (b.depth === 0 && a.depth > 0) return "back";
+    if (a.group === b.group && b.depth !== a.depth) return b.depth > a.depth ? "forward" : "back";
+    return "swap";
+  }
+
+  function clearRouteClasses(app) {
+    app.classList.remove("is-route-leaving", "is-route-enter-forward", "is-route-enter-back", "is-route-enter-swap");
+    app.removeAttribute("data-nav-dir");
+  }
+
+  function navigateWithTransition(nextHash) {
+    const app = document.getElementById("app");
+    const target = normalizeRouteHash(nextHash);
+    const current = normalizeRouteHash(window.location.hash || "#/");
+    if (target === current) return;
+
+    if (routeExitTimer) { window.clearTimeout(routeExitTimer); routeExitTimer = null; }
+    if (routeEnterTimer) { window.clearTimeout(routeEnterTimer); routeEnterTimer = null; }
+
+    routeNavDir = getTransitionDir(current, target);
+
+    if (!app || prefersReducedMotion() || document.body.classList.contains("intro-active")) {
+      routeHandledByClick = true;
+      window.location.hash = target;
+      return;
+    }
+
+    clearRouteClasses(app);
+    void app.offsetWidth;
+    app.setAttribute("data-nav-dir", routeNavDir);
+    app.classList.add("is-route-leaving");
+
+    routeExitTimer = window.setTimeout(() => {
+      routeExitTimer = null;
+      routeHandledByClick = true;
+      window.location.hash = target;
+    }, 125);
+  }
+
+  function initRouteLinkTransitions() {
+    document.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target.closest('a[href^="#/"]');
+      if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") return;
+      const href = link.getAttribute("href");
+      if (!href) return;
+      const current = normalizeRouteHash(window.location.hash || "#/");
+      const next = normalizeRouteHash(href);
+      if (next === current) return;
+      e.preventDefault();
+      navigateWithTransition(next);
     });
   }
 
@@ -2245,7 +2321,15 @@
     clearQuoteTimer();
     const app = document.getElementById("app");
     if (!app) return;
-    const raw = window.location.hash || "#/";
+    if (routeExitTimer) { window.clearTimeout(routeExitTimer); routeExitTimer = null; }
+    if (routeEnterTimer) { window.clearTimeout(routeEnterTimer); routeEnterTimer = null; }
+
+    const raw = normalizeRouteHash(window.location.hash || "#/");
+    const dir = routeHandledByClick
+      ? routeNavDir
+      : (routeLastHash ? getTransitionDir(routeLastHash, raw) : "swap");
+    routeHandledByClick = false;
+
     const segs = (raw.replace(/^#/, "") || "/").split("/").filter(Boolean);
     renderNavbar(raw);
 
@@ -2265,12 +2349,19 @@
 
     if (state.lenis) state.lenis.scrollTo(0, { immediate: true, force: true });
     else window.scrollTo({ top: 0, behavior: "auto" });
-    if (!prefersReducedMotion()) {
-      const ps = app.querySelector(".page-section");
-      if (ps && !ps.classList.contains("is-rerender")) {
-        ps.classList.add("is-route-enter");
-      }
+
+    clearRouteClasses(app);
+    if (!routeIsInitial && !prefersReducedMotion() && !document.body.classList.contains("intro-active")) {
+      void app.offsetWidth;
+      app.classList.add(`is-route-enter-${dir}`);
+      routeEnterTimer = window.setTimeout(() => {
+        routeEnterTimer = null;
+        clearRouteClasses(app);
+      }, 390);
     }
+
+    routeLastHash = raw;
+    routeIsInitial = false;
     syncLenisLock();
     scheduleLenisResize();
     initScrollReveals();
@@ -2283,6 +2374,7 @@
     renderFooter();
     initMobileMenu();
     initModalsAndShortcuts();
+    initRouteLinkTransitions();
     route();
     initIntro();
     window.addEventListener("hashchange", route);
